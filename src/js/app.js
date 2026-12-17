@@ -1399,7 +1399,28 @@ async function registerOfflinePwa() {
   }
 }
 
+function renderBuildFooter() {
+  const footer = document.getElementById('build-footer');
+  if (!footer) return;
+  const iso = footer.dataset.buildTs || '';
+  if (!iso || iso.includes('__BUILD_')) {
+    footer.textContent = 'dev build';
+    return;
+  }
+  const dt = new Date(iso);
+  if (!Number.isNaN(dt.getTime())) {
+    footer.textContent = `build ${dt.toLocaleString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    })}`;
+  }
+}
+
 async function initApp() {
+  renderBuildFooter();
   wakeLock.init();
   bindEvents();
   registerOfflinePwa();

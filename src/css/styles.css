@@ -1071,3 +1071,12 @@ button, input, textarea {
   font-weight: 600;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
 }
+
+.build-footer {
+  margin-top: 1.5rem;
+  text-align: center;
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+  color: rgba(148, 163, 184, 0.42);
+  user-select: none;
+}
