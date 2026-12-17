@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildSetDots, buildRoutineView } from '../src/js/routine.js';
+import {
+  buildSetDots,
+  buildRoutineView,
+  partitionPhaseForDisplay
+} from '../src/js/routine.js';
 import {
   createInitialState,
   upsertTodayLog,
@@ -110,4 +114,61 @@ test('Phase 3 finisher slots remain active every session even if completed yeste
   view = buildRoutineView(catalog, state, '2026-12-16');
   finisher = view.phases.find((p) => p.id === 'finisher');
   assert.equal(finisher.varietySlots.some((s) => s.slotId === 'in-corner-stretch'), true);
+});
+
+test('slots whose primary muscle was taxed as a secondary muscle today slide to lower half of Focus Today even with more primary rest days', () => {
+  let state = createInitialState();
+  // Biceps trained 5d ago, Mid-Back trained 6d ago, Chest trained 4d ago (all fresh >= 3d)
+  state = upsertTodayLog(state, '2026-12-10', 'incline-db-row', { weightLb: 15, sets: 3, reps: 12 });
+  state = upsertTodayLog(state, '2026-12-11', 'incline-db-curl', { weightLb: 20, sets: 3, reps: 10 });
+  state = upsertTodayLog(state, '2026-12-12', 'db-bench-press', { weightLb: 20, sets: 3, reps: 12 });
+
+  // Before Rowing today: 6d Mid-Back and 5d Biceps sort ahead of 4d Chest
+  let strength = buildRoutineView(catalog, state, '2026-12-16').phases.find((p) => p.id === 'strength');
+  let freshIds = strength.freshSlots.map((s) => s.slotId);
+  assert.ok(freshIds.indexOf('incline-db-row') < freshIds.indexOf('db-bench-press'));
+  assert.ok(freshIds.indexOf('incline-db-curl') < freshIds.indexOf('db-bench-press'));
+
+  // Log Rowing today (secondary: mid_back, quads, glutes_hips, biceps)
+  state = upsertTodayLog(state, '2026-12-16', 'rowing-machine', { durationSec: 600, level: 5 });
+  strength = buildRoutineView(catalog, state, '2026-12-16').phases.find((p) => p.id === 'strength');
+  freshIds = strength.freshSlots.map((s) => s.slotId);
+
+  const rowSlot = strength.freshSlots.find((s) => s.slotId === 'incline-db-row');
+  const curlSlot = strength.freshSlots.find((s) => s.slotId === 'incline-db-curl');
+  const benchSlot = strength.freshSlots.find((s) => s.slotId === 'db-bench-press');
+
+  assert.equal(rowSlot.taxedToday, true);
+  assert.equal(curlSlot.taxedToday, true);
+  assert.equal(benchSlot.taxedToday, false);
+
+  // Untouched 4d Chest now floats above taxed-today 6d Mid-Back and 5d Biceps
+  assert.ok(freshIds.indexOf('db-bench-press') < freshIds.indexOf('incline-db-row'));
+  assert.ok(freshIds.indexOf('db-bench-press') < freshIds.indexOf('incline-db-curl'));
+});
+
+test('partitionPhaseForDisplay preserves sorted freshSlots/restingSlots order and anchors expanded card', () => {
+  let state = createInitialState();
+  state = upsertTodayLog(state, '2026-12-16', 'rowing-machine', { durationSec: 600, level: 5 });
+
+  let strength = buildRoutineView(catalog, state, '2026-12-16').phases.find((p) => p.id === 'strength');
+  let display = partitionPhaseForDisplay(strength);
+
+  // UI render list must match sorted freshSlots (Bench Press ahead of Incline DB Row), NOT static catalog order
+  const renderedFreshIds = display.fresh.map((s) => s.slotId);
+  assert.deepEqual(
+    renderedFreshIds,
+    strength.freshSlots.map((s) => s.slotId)
+  );
+  assert.ok(renderedFreshIds.indexOf('db-bench-press') < renderedFreshIds.indexOf('incline-db-row'));
+
+  // When an expanded card in 'fresh' is auto-saved today, anchoring keeps it in 'fresh' until collapsed
+  state = upsertTodayLog(state, '2026-12-16', 'db-bench-press', { weightLb: 25, sets: 3, reps: 12 });
+  strength = buildRoutineView(catalog, state, '2026-12-16').phases.find((p) => p.id === 'strength');
+  const anchoredDisplay = partitionPhaseForDisplay(strength, {
+    expandedSlotId: 'db-bench-press',
+    anchoredBucketBySlot: { 'db-bench-press': 'fresh' }
+  });
+  assert.equal(anchoredDisplay.fresh.some((s) => s.slotId === 'db-bench-press'), true);
+  assert.equal(anchoredDisplay.done.some((s) => s.slotId === 'db-bench-press'), false);
 });
