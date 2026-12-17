@@ -1,0 +1,182 @@
+/**
+ * 3-Phase Routine View-Model Builder with variantOf Swap Slots & Muscle Freshness Sorting.
+ */
+
+import { computeMuscleFreshness } from './freshness.js';
+import { getLastPerformance, getTodayLog } from './state.js';
+
+export function buildSetDots(sets = 1, bothSides = false) {
+  const count = Math.max(1, Number(sets) || 1);
+  const dots = [];
+  for (let i = 1; i <= count; i += 1) {
+    if (bothSides) {
+      dots.push(`${i}L`, `${i}R`);
+    } else {
+      dots.push(`${i}`);
+    }
+  }
+  return dots;
+}
+
+function hydrateExercise(ex, logs, todayDate) {
+  const lastPerformance = getLastPerformance(logs, ex.id, todayDate);
+  const todayLog = getTodayLog(logs, ex.id, todayDate);
+  const source = todayLog || lastPerformance || ex.defaults || {};
+
+  const initialValues = {
+    weightLb: source.weightLb !== undefined ? source.weightLb : (ex.defaults?.weightLb ?? null),
+    sets: source.sets ?? ex.defaults?.sets ?? 1,
+    reps: source.reps ?? ex.defaults?.reps ?? null,
+    durationSec: source.durationSec ?? ex.defaults?.durationSec ?? null,
+    level: source.level ?? ex.defaults?.level ?? null
+  };
+
+  return {
+    ...ex,
+    lastPerformance,
+    todayLog,
+    initialValues,
+    setDots: buildSetDots(initialValues.sets || 1, Boolean(ex.bothSides))
+  };
+}
+
+function compareFreshnessScore(a, b) {
+  if (a.minPrimaryDaysAgo !== b.minPrimaryDaysAgo) {
+    return b.minPrimaryDaysAgo - a.minPrimaryDaysAgo;
+  }
+  if (a.minSecondaryDaysAgo !== b.minSecondaryDaysAgo) {
+    return b.minSecondaryDaysAgo - a.minSecondaryDaysAgo;
+  }
+  if (a.priority !== b.priority) {
+    return a.priority ? -1 : 1;
+  }
+  return a.catalogOrder - b.catalogOrder;
+}
+
+export function buildRoutineView(catalog, state, todayDate) {
+  const logs = state?.logs || [];
+  const muscleFreshness = computeMuscleFreshness(catalog, logs, todayDate);
+  const exercises = catalog?.exercises || [];
+
+  // Group variantOf children under their primary exercise ID
+  const childrenByParent = new Map();
+  for (const ex of exercises) {
+    if (ex.variantOf) {
+      if (!childrenByParent.has(ex.variantOf)) {
+        childrenByParent.set(ex.variantOf, []);
+      }
+      childrenByParent.get(ex.variantOf).push(ex);
+    }
+  }
+
+  const phases = (catalog?.phases || []).map((phaseDef) => {
+    const primaryExercises = exercises.filter(
+      (ex) => ex.phase === phaseDef.id && !ex.variantOf
+    );
+
+    const slots = primaryExercises.map((primaryEx, index) => {
+      const rawVariants = [primaryEx, ...(childrenByParent.get(primaryEx.id) || [])];
+      const variants = rawVariants.map((v) => hydrateExercise(v, logs, todayDate));
+
+      const loggedVariant = variants.find((v) => v.todayLog !== null) || null;
+      const selectedId = state?.selectedVariants?.[primaryEx.id];
+      const selectedVariant = variants.find((v) => v.id === selectedId) || null;
+      const activeExercise = loggedVariant || selectedVariant || variants[0];
+
+      const completedToday = loggedVariant !== null;
+      const priority =
+        state?.priorityOverrides?.[primaryEx.id] !== undefined
+          ? Boolean(state.priorityOverrides[primaryEx.id])
+          : Boolean(primaryEx.priority);
+
+      const primaryMuscleInfos = (activeExercise.primaryMuscles || []).map(
+        (m) => muscleFreshness[m] || { id: m, label: m, daysAgo: Infinity, secondaryDaysAgo: Infinity, status: 'fresh' }
+      );
+      const secondaryMuscleInfos = (activeExercise.secondaryMuscles || []).map(
+        (m) => muscleFreshness[m] || { id: m, label: m, daysAgo: Infinity, secondaryDaysAgo: Infinity, status: 'fresh' }
+      );
+
+      const minPrimaryDaysAgo = primaryMuscleInfos.length
+        ? Math.min(...primaryMuscleInfos.map((m) => m.daysAgo))
+        : Infinity;
+
+      const secondaryCandidates = [
+        ...primaryMuscleInfos.map((m) => m.secondaryDaysAgo),
+        ...secondaryMuscleInfos.map((m) => Math.min(m.daysAgo, m.secondaryDaysAgo))
+      ];
+      const minSecondaryDaysAgo = secondaryCandidates.length
+        ? Math.min(...secondaryCandidates)
+        : Infinity;
+
+      const hasFatiguedPrimary = primaryMuscleInfos.some(
+        (m) => m.status === 'resting' || m.status === 'hit_today'
+      );
+
+      let bucket = 'fresh';
+      if (completedToday) {
+        bucket = 'done_today';
+      } else if (phaseDef.mode === 'freshness_auto' && hasFatiguedPrimary) {
+        bucket = 'resting';
+      }
+
+      return {
+        slotId: primaryEx.id,
+        phase: phaseDef.id,
+        catalogOrder: index,
+        priority,
+        variants,
+        activeExercise,
+        completedToday,
+        todayLog: loggedVariant?.todayLog || null,
+        primaryMuscleInfos,
+        secondaryMuscleInfos,
+        minPrimaryDaysAgo,
+        minSecondaryDaysAgo,
+        bucket
+      };
+    });
+
+    const freshSlots = slots
+      .filter((s) => s.bucket === 'fresh')
+      .sort(compareFreshnessScore);
+    const restingSlots = slots
+      .filter((s) => s.bucket === 'resting')
+      .sort(compareFreshnessScore);
+    const doneTodaySlots = slots.filter((s) => s.bucket === 'done_today');
+
+    const prioritySlots = slots.filter((s) => s.priority);
+    const varietySlots = slots.filter((s) => !s.priority);
+
+    let isPhaseSatisfied = false;
+    if (phaseDef.mode === 'pick_one_every_session') {
+      isPhaseSatisfied = slots.some((s) => s.completedToday);
+    } else if (phaseDef.mode === 'every_session') {
+      isPhaseSatisfied =
+        prioritySlots.length > 0
+          ? prioritySlots.every((s) => s.completedToday)
+          : slots.some((s) => s.completedToday);
+    } else {
+      isPhaseSatisfied = freshSlots.filter((s) => s.priority).length === 0 && doneTodaySlots.length > 0;
+    }
+
+    return {
+      ...phaseDef,
+      slots,
+      freshSlots,
+      restingSlots,
+      doneTodaySlots,
+      prioritySlots,
+      varietySlots,
+      isPhaseSatisfied
+    };
+  });
+
+  const totalDoneToday = logs.filter((l) => l.date === todayDate).length;
+
+  return {
+    todayDate,
+    totalDoneToday,
+    muscleFreshness,
+    phases
+  };
+}

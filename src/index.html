@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Gym Tracker</title>
+  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand-block">
+      <div class="brand-row">
+        <span class="brand-icon" aria-hidden="true">🏋️</span>
+        <h1 class="brand-title">Gym Tracker</h1>
+        <span id="wakelock-pill" class="wakelock-pill" title="Screen Wake Lock inactive">💡</span>
+      </div>
+      <p id="header-subtitle" class="brand-subtitle">Loading routine...</p>
+    </div>
+
+    <div class="header-actions">
+      <div class="tab-switch" role="tablist" aria-label="View Switcher">
+        <button id="tab-today" class="tab-btn active" role="tab" aria-selected="true" data-tab="today">Today</button>
+        <button id="tab-log" class="tab-btn" role="tab" aria-selected="false" data-tab="log">Log</button>
+      </div>
+      <button id="btn-mute" class="icon-btn" type="button" title="Toggle sound & haptics" aria-label="Toggle sound and vibration">🔊</button>
+      <button id="btn-data" class="icon-btn data-btn" type="button" title="Backup, Drive Export & Catalog" aria-label="Backup and Catalog Settings">
+        💾
+        <span id="backup-dot" class="backup-dot hidden" title="Backup recommended"></span>
+      </button>
+    </div>
+  </header>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <main id="app-main" class="app-main">
+    <section id="view-today" class="view-panel">
+      <div id="backup-banner" class="backup-banner hidden"></div>
+      <div id="muscle-strip" class="muscle-strip" aria-label="Muscle Freshness Filter"></div>
+      <div id="phases-container" class="phases-container"></div>
+    </section>
+
+    <section id="view-log" class="view-panel hidden">
+      <div id="consistency-card" class="surface-card"></div>
+      <div id="history-list" class="history-list"></div>
+    </section>
+  </main>
+
+  <!-- Diagram Lightbox Modal -->
+  <div id="diagram-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="diagram-modal-title">
+    <div class="modal-card diagram-modal-card">
+      <div class="modal-header">
+        <h2 id="diagram-modal-title" class="modal-title">Exercise Posture</h2>
+        <button class="icon-btn modal-close" data-close-modal="diagram-modal" type="button" aria-label="Close">✕</button>
+      </div>
+      <img id="diagram-modal-img" class="diagram-full-img" src="" alt="">
+      <p id="diagram-modal-cue" class="diagram-modal-cue"></p>
+      <div id="diagram-modal-muscles" class="diagram-modal-muscles"></div>
+    </div>
+  </div>
+
+  <!-- Machine Stack Weights Calibrator Modal -->
+  <div id="stack-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="stack-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="stack-modal-title" class="modal-title">Calibrate Machine Weights</h2>
+        <button class="icon-btn modal-close" data-close-modal="stack-modal" type="button" aria-label="Close">✕</button>
+      </div>
+      <p id="stack-modal-desc" class="modal-help"></p>
+      <label class="field-label" for="stack-weights-input">Available weights (lb, comma-separated)</label>
+      <textarea id="stack-weights-input" class="text-input" rows="3" placeholder="e.g. 10, 15, 22.5, 30, 37.5, 45, 55, 65"></textarea>
+      <p class="modal-hint">Tip: Leave blank to step evenly by default 5 lb increments, or snap a photo of the weight stack at the gym for AGY to add permanently.</p>
+      <div class="modal-actions">
+        <button id="btn-stack-reset" class="btn btn-ghost" type="button">Reset Default</button>
+        <button id="btn-stack-save" class="btn btn-primary" type="button">Save Increments</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Backup, Save to Drive & Catalog JSON Modal -->
+  <div id="data-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="data-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="data-modal-title" class="modal-title">Backup &amp; Catalog Data</h2>
+        <button class="icon-btn modal-close" data-close-modal="data-modal" type="button" aria-label="Close">✕</button>
+      </div>
+
+      <div class="data-section">
+        <h3 class="section-heading">Phone Workout State Backup</h3>
+        <p id="backup-status-text" class="modal-help"></p>
+        <div class="btn-stack">
+          <button id="btn-export-backup" class="btn btn-primary" type="button">📤 Share / Save Backup to Drive</button>
+          <button id="btn-download-backup" class="btn btn-secondary" type="button">⬇ Download Backup JSON</button>
+          <label class="btn btn-secondary file-btn">
+            📥 Import Backup JSON
+            <input id="input-import-backup" type="file" accept=".json,application/json" hidden>
+          </label>
+        </div>
+        <div id="import-preview-box" class="import-preview hidden"></div>
+      </div>
+
+      <hr class="divider">
+
+      <div class="data-section">
+        <h3 class="section-heading">Exercise Catalog &amp; Stack Profiles</h3>
+        <p class="modal-help">Export your active catalog (including any calibrated machine stack weights &amp; priority stars) to share with AGY or friends, or load a custom catalog JSON.</p>
+        <div class="btn-stack">
+          <button id="btn-export-catalog" class="btn btn-secondary" type="button">📋 Export Active Catalog JSON</button>
+          <label class="btn btn-secondary file-btn">
+            📂 Import Custom Catalog JSON
+            <input id="input-import-catalog" type="file" accept=".json,application/json" hidden>
+          </label>
+          <button id="btn-reset-catalog" class="btn btn-ghost" type="button">↺ Reset Catalog to App Default</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
