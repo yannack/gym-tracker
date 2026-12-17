@@ -12,7 +12,7 @@ A dead-simple, offline-first Android Progressive Web App (PWA) for tracking gym 
   3. **Lower Back & Stretches** (pinned every session regardless of recovery window).
 - **Inline Variant Swaps (`⇄ Swap`):** Paired alternatives (e.g., *Forearm Plank ⇄ Dynamic Planks*, *RDL ⇄ Single-Leg KB RDL*, *Supermans ⇄ Bird Dogs*) share a single slot so you never get prompted to do both while preserving separate weight/rep/hold history for each movement.
 - **Machine Weight Stack Increments:** Snaps `-` / `+` weight buttons to real dumbbell, kettlebell, or custom-calibrated cable stack plates (`⚙ Calibrate stack`).
-- **Offline Posture Diagrams & Cues:** Includes 22 custom dark-mode instructional WebP diagrams + 1-line posture cues cached offline via Service Worker.
+- **Offline Posture Diagrams & Cues:** Includes 22 custom dark-mode instructional WebP diagrams + 1-line posture cues cached offline via Service Worker (see [`docs/diagram-prompt.md`](docs/diagram-prompt.md) for the exact prompt & `cwebp` pipeline to generate matching diagrams for future exercises).
 - **Wake-Lock Stopwatch + Fumble Override:** Built-in timer for planks, side planks (`L+R`), supermans, and stretches with Screen Wake Lock, target-duration chime + haptic vibration, and `-5s / -1s / +1s / +5s` post-stop adjustments.
 - **Zero-Ceremony Workout Log & 1-Tap Save to Drive Backup:** Chronological **`Log`** tab with a 28-day consistency strip, plus 1-tap Android Share (**Save to Drive**) JSON backup & restore.
 
