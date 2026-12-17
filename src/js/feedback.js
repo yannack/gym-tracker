@@ -56,29 +56,49 @@ export class FeedbackManager {
   playMilestoneChime() {
     if (this.muted) return;
     try {
-      globalThis.navigator?.vibrate?.([90, 50, 120]);
+      globalThis.navigator?.vibrate?.([160, 70, 160, 70, 240]);
     } catch {
       // Ignore
     }
     const ctx = this.ensureContext();
     if (!ctx) return;
 
+    let dest = ctx.destination;
+    if (typeof ctx.createDynamicsCompressor === 'function') {
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.setValueAtTime(-14, ctx.currentTime);
+      comp.knee.setValueAtTime(12, ctx.currentTime);
+      comp.ratio.setValueAtTime(6, ctx.currentTime);
+      comp.attack.setValueAtTime(0.003, ctx.currentTime);
+      comp.release.setValueAtTime(0.15, ctx.currentTime);
+      comp.connect(ctx.destination);
+      dest = comp;
+    }
+
+    // Two-burst high-clarity gym chime (A5 -> D6 -> G6 triangle wave @ 0.78 peak gain)
     const now = ctx.currentTime;
-    const notes = [523.25, 659.25, 783.99]; // C5 -> E5 -> G5
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+    const bursts = [0, 0.44];
+    const notes = [880.0, 1174.66, 1567.98];
 
-      gain.gain.setValueAtTime(0.001, now + idx * 0.11);
-      gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.11 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.28);
+    bursts.forEach((burstOffset) => {
+      notes.forEach((freq, idx) => {
+        const startAt = now + burstOffset + idx * 0.105;
+        const duration = idx === 2 ? 0.24 : 0.14;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
 
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + idx * 0.11);
-      osc.stop(now + idx * 0.11 + 0.3);
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, startAt);
+
+        gain.gain.setValueAtTime(0.001, startAt);
+        gain.gain.linearRampToValueAtTime(0.78, startAt + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, startAt + duration);
+
+        osc.connect(gain);
+        gain.connect(dest);
+        osc.start(startAt);
+        osc.stop(startAt + duration + 0.02);
+      });
     });
   }
 }

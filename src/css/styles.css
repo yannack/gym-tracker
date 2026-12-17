@@ -386,6 +386,12 @@ button, input, textarea {
   color: var(--orange);
 }
 
+.badge-taxed {
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
 .badge-done {
   background: var(--green);
   color: #064e3b;

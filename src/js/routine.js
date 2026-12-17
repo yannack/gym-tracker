@@ -41,6 +41,9 @@ function hydrateExercise(ex, logs, todayDate) {
 }
 
 function compareFreshnessScore(a, b) {
+  if (Boolean(a.taxedToday) !== Boolean(b.taxedToday)) {
+    return a.taxedToday ? 1 : -1;
+  }
   if (a.minPrimaryDaysAgo !== b.minPrimaryDaysAgo) {
     return b.minPrimaryDaysAgo - a.minPrimaryDaysAgo;
   }
@@ -51,6 +54,42 @@ function compareFreshnessScore(a, b) {
     return a.priority ? -1 : 1;
   }
   return a.catalogOrder - b.catalogOrder;
+}
+
+export function partitionPhaseForDisplay(
+  phase,
+  {
+    expandedSlotId = null,
+    anchoredBucketBySlot = {},
+    selectedMuscleFilter = null
+  } = {}
+) {
+  const matchesFilter = (slot) =>
+    !selectedMuscleFilter ||
+    Boolean(slot.activeExercise?.primaryMuscles?.includes(selectedMuscleFilter));
+
+  const effectiveBucket = (slot) => {
+    if (slot.slotId === expandedSlotId && anchoredBucketBySlot[slot.slotId]) {
+      return anchoredBucketBySlot[slot.slotId];
+    }
+    return slot.bucket;
+  };
+
+  const ordered = [
+    ...(phase.freshSlots || []),
+    ...(phase.doneTodaySlots || []),
+    ...(phase.restingSlots || [])
+  ].filter(matchesFilter);
+
+  const fresh = ordered
+    .filter((s) => effectiveBucket(s) === 'fresh')
+    .sort(compareFreshnessScore);
+  const done = ordered.filter((s) => effectiveBucket(s) === 'done_today');
+  const resting = ordered
+    .filter((s) => effectiveBucket(s) === 'resting')
+    .sort(compareFreshnessScore);
+
+  return { fresh, done, resting, totalCount: ordered.length };
 }
 
 export function buildRoutineView(catalog, state, todayDate) {
@@ -112,6 +151,10 @@ export function buildRoutineView(catalog, state, todayDate) {
         (m) => m.status === 'resting' || m.status === 'hit_today'
       );
 
+      const taxedToday =
+        !completedToday &&
+        primaryMuscleInfos.some((m) => (m.recoveryDays ?? 3) > 0 && m.secondaryDaysAgo === 0);
+
       let bucket = 'fresh';
       if (completedToday) {
         bucket = 'done_today';
@@ -127,6 +170,7 @@ export function buildRoutineView(catalog, state, todayDate) {
         variants,
         activeExercise,
         completedToday,
+        taxedToday,
         todayLog: loggedVariant?.todayLog || null,
         primaryMuscleInfos,
         secondaryMuscleInfos,

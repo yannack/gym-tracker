@@ -21,7 +21,11 @@ import {
   loadStateFromStorage,
   saveStateToStorage
 } from './state.js';
-import { buildSetDots, buildRoutineView } from './routine.js';
+import {
+  buildSetDots,
+  buildRoutineView,
+  partitionPhaseForDisplay
+} from './routine.js';
 import {
   getRecentExerciseLogs,
   groupLogsByDate,
@@ -190,13 +194,16 @@ function formatFreshnessBadge(slot) {
     return `<span class="badge badge-fresh">Every session</span>`;
   }
   const d = slot.minPrimaryDaysAgo;
+  const taxedPill = slot.taxedToday
+    ? ` <span class="badge badge-taxed">Taxed today</span>`
+    : '';
   if (!Number.isFinite(d)) {
-    return `<span class="badge badge-fresh">Fresh · New</span>`;
+    return `<span class="badge badge-fresh">Fresh · New</span>${taxedPill}`;
   }
   if (slot.bucket === 'resting') {
     return `<span class="badge badge-resting">${d === 0 ? 'Hit today' : `Hit ${d}d ago`}</span>`;
   }
-  return `<span class="badge badge-fresh">Fresh · ${d}d</span>`;
+  return `<span class="badge badge-fresh">Fresh · ${d}d</span>${taxedPill}`;
 }
 
 function getOrCreateStopwatch(ex, draft) {
@@ -657,18 +664,11 @@ function renderTodayView(routineView, catalog) {
     let innerHtml = '';
 
     if (phase.mode === 'freshness_auto') {
-      // Keep currently expanded card anchored in its initial bucket so +/- edits never jump the card under user's thumb
-      const effectiveBucket = (s) => {
-        if (s.slotId === ui.expandedSlotId && ui.anchoredBucketBySlot[s.slotId]) {
-          return ui.anchoredBucketBySlot[s.slotId];
-        }
-        return s.bucket;
-      };
-
-      const filtered = phase.slots.filter(slotMatchesMuscleFilter);
-      const fresh = filtered.filter((s) => effectiveBucket(s) === 'fresh');
-      const done = filtered.filter((s) => effectiveBucket(s) === 'done_today');
-      const resting = filtered.filter((s) => effectiveBucket(s) === 'resting');
+      const { fresh, done, resting, totalCount } = partitionPhaseForDisplay(phase, {
+        expandedSlotId: ui.expandedSlotId,
+        anchoredBucketBySlot: ui.anchoredBucketBySlot,
+        selectedMuscleFilter: ui.selectedMuscleFilter
+      });
 
       if (fresh.length > 0) {
         innerHtml += `
@@ -688,7 +688,7 @@ function renderTodayView(routineView, catalog) {
           ${renderPhaseSlotList(resting, `${phase.id}-resting`, catalog)}
         `;
       }
-      if (filtered.length === 0) {
+      if (totalCount === 0) {
         innerHtml += `<div class="empty-state">No exercises match this muscle filter.</div>`;
       }
     } else {
@@ -1387,6 +1387,12 @@ async function registerOfflinePwa() {
   }
 
   if (location.protocol === 'https:' || location.hostname === 'localhost') {
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    });
     navigator.serviceWorker.register('./sw.js').catch((err) => {
       console.warn('SW registration skipped:', err);
     });
