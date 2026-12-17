@@ -1393,9 +1393,18 @@ async function registerOfflinePwa() {
       refreshing = true;
       window.location.reload();
     });
-    navigator.serviceWorker.register('./sw.js').catch((err) => {
-      console.warn('SW registration skipped:', err);
-    });
+    navigator.serviceWorker
+      .register('./sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            reg.update().catch(() => {});
+          }
+        });
+      })
+      .catch((err) => {
+        console.warn('SW registration skipped:', err);
+      });
   }
 }
 
