@@ -254,6 +254,9 @@ function autoLogExercise(slot, ex, draft) {
   persistState(next);
 }
 
+const ICON_SOUND_ON = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`;
+const ICON_SOUND_OFF = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`;
+
 function renderHeader(routineView, catalog) {
   const subtitle = document.getElementById('header-subtitle');
   if (subtitle) {
@@ -266,7 +269,7 @@ function renderHeader(routineView, catalog) {
 
   const muteBtn = document.getElementById('btn-mute');
   if (muteBtn) {
-    muteBtn.textContent = feedback.muted ? '🔇' : '🔊';
+    muteBtn.innerHTML = feedback.muted ? ICON_SOUND_OFF : ICON_SOUND_ON;
   }
 
   const backupCheck = shouldRemindBackup(appState, catalog.settings);
@@ -644,7 +647,7 @@ function renderTodayView(routineView, catalog) {
         <section class="phase-block">
           <button type="button" class="phase-collapsed-bar" data-action="toggle-phase1">
             <span>✓ ${escapeHtml(phase.title)} — ${escapeHtml(ex?.name || 'Done')} (${escapeHtml(summary)})</span>
-            <span>Edit ▾</span>
+            <span class="phase-collapsed-action">Edit ▾</span>
           </button>
         </section>
       `);
@@ -1257,7 +1260,8 @@ function bindEvents() {
 
   document.getElementById('btn-mute')?.addEventListener('click', () => {
     const muted = feedback.toggleMute();
-    document.getElementById('btn-mute').textContent = muted ? '🔇' : '🔊';
+    const btn = document.getElementById('btn-mute');
+    if (btn) btn.innerHTML = muted ? ICON_SOUND_OFF : ICON_SOUND_ON;
     showToast(muted ? 'Sound & vibration muted' : 'Sound & vibration enabled');
   });
 

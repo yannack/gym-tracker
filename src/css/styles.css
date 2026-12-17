@@ -79,13 +79,21 @@ button, input, textarea {
   color: var(--text-muted);
 }
 
+.brand-svg {
+  color: var(--cyan);
+  flex-shrink: 0;
+}
+
 .wakelock-pill {
-  font-size: 0.78rem;
-  opacity: 0.32;
-  transition: opacity 0.2s, filter 0.2s;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+  opacity: 0.35;
+  transition: opacity 0.2s, color 0.2s, filter 0.2s;
 }
 
 .wakelock-pill.active {
+  color: var(--cyan);
   opacity: 1;
   filter: drop-shadow(0 0 5px var(--cyan));
 }
@@ -257,16 +265,24 @@ button, input, textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.75rem;
   width: 100%;
   padding: 0.75rem 0.9rem;
   border-radius: var(--radius-lg);
   border: 1px solid rgba(52, 211, 153, 0.38);
   background: var(--green-soft);
   color: #d1fae5;
-  font-size: 0.86rem;
+  font-size: 0.85rem;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
+}
+
+.phase-collapsed-action {
+  flex-shrink: 0;
+  color: var(--green);
+  font-size: 0.78rem;
+  font-weight: 700;
 }
 
 .bucket-label {
