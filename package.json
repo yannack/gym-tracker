@@ -1,0 +1,17 @@
+{
+  "name": "gym-tracker",
+  "version": "1.0.0",
+  "description": "Offline-first Android PWA for tracking gym weights, muscle freshness, timed holds, and workout history.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build": "node scripts/build.js"
+  },
+  "keywords": [
+    "gym",
+    "workout-tracker",
+    "pwa",
+    "offline-first"
+  ],
+  "license": "MIT"
+}
