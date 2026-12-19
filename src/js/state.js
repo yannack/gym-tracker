@@ -19,6 +19,7 @@ export function createInitialState() {
     equipmentOverrides: {},
     priorityOverrides: {},
     selectedVariants: {},
+    targetOverrides: {},
     logs: []
   };
 }
@@ -129,6 +130,19 @@ export function setEquipmentOverride(state, key, weightsArray) {
   return {
     ...state,
     equipmentOverrides: next
+  };
+}
+
+export function setTargetDurationOverride(state, exerciseId, durationSec) {
+  const next = { ...(state.targetOverrides || {}) };
+  if (!Number.isFinite(durationSec) || durationSec < 1) {
+    delete next[exerciseId];
+  } else {
+    next[exerciseId] = Math.round(durationSec);
+  }
+  return {
+    ...state,
+    targetOverrides: next
   };
 }
 

@@ -301,7 +301,7 @@
       "stepLb": 5,
       "primaryMuscles": ["glutes_hips"],
       "secondaryMuscles": ["lower_back", "hamstrings"],
-      "cue": "60 continuous bridges squeezing glutes at top and hovering just above mat without touching down.",
+      "cue": "{reps} continuous bridges squeezing glutes at top and hovering just above mat without touching down.",
       "diagram": "img/exercises/glute-bridges.webp",
       "defaults": { "weightLb": 0, "sets": 1, "reps": 60, "durationSec": null, "level": null }
     },
@@ -355,7 +355,7 @@
       "stepLb": 5,
       "primaryMuscles": ["core"],
       "secondaryMuscles": ["shoulders"],
-      "cue": "Controlled plank up-downs or shoulder taps keeping pelvis steady against rotation (20 reps).",
+      "cue": "Controlled plank up-downs or shoulder taps keeping pelvis steady against rotation ({reps} reps).",
       "diagram": "img/exercises/dynamic-plank.webp",
       "defaults": { "weightLb": 0, "sets": 3, "reps": 20, "durationSec": null, "level": null }
     },
@@ -391,7 +391,7 @@
       "stepLb": 5,
       "primaryMuscles": ["obliques"],
       "secondaryMuscles": ["glutes_hips"],
-      "cue": "Hold side plank while raising and lowering top leg smoothly without hips sagging (15x each side).",
+      "cue": "Hold side plank while raising and lowering top leg smoothly without hips sagging ({reps}x each side).",
       "diagram": "img/exercises/side-plank-leg-raise.webp",
       "defaults": { "weightLb": 0, "sets": 3, "reps": 15, "durationSec": null, "level": null }
     },
@@ -409,7 +409,7 @@
       "stepLb": 5,
       "primaryMuscles": ["lower_back"],
       "secondaryMuscles": ["glutes_hips"],
-      "cue": "Lie face-down; gently lift arms, chest, and thighs off mat with long neck and hold 15s.",
+      "cue": "Lie face-down; gently lift arms, chest, and thighs off mat with long neck and hold {duration}.",
       "diagram": "img/exercises/superman.webp",
       "defaults": { "durationSec": 15, "sets": 3, "weightLb": 0, "reps": null, "level": null }
     },
@@ -427,7 +427,7 @@
       "stepLb": 5,
       "primaryMuscles": ["lower_back"],
       "secondaryMuscles": ["core", "glutes_hips"],
-      "cue": "On hands & knees, extend opposite arm and leg straight out keeping lower back flat (20 alternating reps).",
+      "cue": "On hands & knees, extend opposite arm and leg straight out keeping lower back flat ({reps} alternating reps).",
       "diagram": "img/exercises/bird-dog.webp",
       "defaults": { "weightLb": 0, "sets": 3, "reps": 20, "durationSec": null, "level": null }
     },
@@ -445,7 +445,7 @@
       "stepLb": 5,
       "primaryMuscles": ["mobility"],
       "secondaryMuscles": ["lower_back"],
-      "cue": "Flow slowly between gentle prone Cobra chest lift and sitting hips back into Child's Pose (20 cycles).",
+      "cue": "Flow slowly between gentle prone Cobra chest lift and sitting hips back into Child's Pose ({reps} cycles).",
       "diagram": "img/exercises/cobra-child-pose.webp",
       "defaults": { "weightLb": 0, "sets": 1, "reps": 20, "durationSec": null, "level": null }
     },
@@ -463,7 +463,7 @@
       "stepLb": 5,
       "primaryMuscles": ["mobility"],
       "secondaryMuscles": ["chest", "shoulders"],
-      "cue": "Face wall corner with forearms resting on each wall at ~90 deg; lean chest gently into corner for 30s.",
+      "cue": "Face wall corner with forearms resting on each wall at ~90 deg; lean chest gently into corner for {duration}.",
       "diagram": "img/exercises/in-corner-stretch.webp",
       "defaults": { "durationSec": 30, "sets": 3, "weightLb": 0, "reps": null, "level": null }
     }

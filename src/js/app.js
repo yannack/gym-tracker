@@ -17,6 +17,7 @@ import {
   selectVariant,
   togglePriorityOverride,
   setEquipmentOverride,
+  setTargetDurationOverride,
   shouldRemindBackup,
   loadStateFromStorage,
   saveStateToStorage
@@ -26,7 +27,8 @@ import {
   buildRoutineView,
   partitionPhaseForDisplay,
   canShowSwapPill,
-  applyVariantSwap
+  applyVariantSwap,
+  formatExerciseCue
 } from './routine.js';
 import {
   getRecentExerciseLogs,
@@ -118,6 +120,12 @@ function getCatalog() {
 function getDraftForExercise(ex) {
   if (!ui.drafts[ex.id]) {
     ui.drafts[ex.id] = { ...ex.initialValues };
+  } else if (ex.type === 'timed') {
+    ui.drafts[ex.id] = {
+      ...ui.drafts[ex.id],
+      sets: ex.todayLog?.sets ?? ui.drafts[ex.id].sets ?? ex.initialValues.sets,
+      durationSec: ex.initialValues.durationSec
+    };
   } else if (ex.todayLog) {
     ui.drafts[ex.id] = {
       weightLb: ex.todayLog.weightLb,
@@ -529,7 +537,7 @@ function renderExpandedBody(slot, catalog) {
           <span class="zoom-hint">🔍 Zoom</span>
         </button>
         <div class="cue-details">
-          <p class="cue-text">${escapeHtml(ex.cue || '')}</p>
+          <p class="cue-text">${escapeHtml(formatExerciseCue(ex.cue, draft))}</p>
           <p class="cue-sub">Primary: <strong>${escapeHtml(primaryLabels)}</strong>${secondaryLabels ? ` · Secondary: ${escapeHtml(secondaryLabels)}` : ''}</p>
           <div class="cue-tools">
             <button type="button" class="mini-tool-btn ${slot.priority ? 'starred' : ''}" data-action="toggle-priority" data-slot="${escapeHtml(slot.slotId)}">
@@ -880,6 +888,10 @@ function exportMergedCatalogJson() {
     const ex = base.exercises.find((e) => e.id === slotId);
     if (ex) ex.priority = Boolean(isPrio);
   }
+  for (const [exId, sec] of Object.entries(appState.targetOverrides || {})) {
+    const ex = base.exercises.find((e) => e.id === exId);
+    if (ex && ex.defaults) ex.defaults.durationSec = sec;
+  }
   downloadJsonFile(`gym-tracker-catalog-${getLocalTodayYmd()}.json`, JSON.stringify(base, null, 2));
   showToast('Catalog JSON exported');
 }
@@ -888,6 +900,13 @@ function openDiagramModal(exerciseId) {
   const catalog = getCatalog();
   const ex = catalog.exercises.find((e) => e.id === exerciseId);
   if (!ex) return;
+  const activeValues = ui.drafts[ex.id] || {
+    ...(ex.defaults || {}),
+    durationSec:
+      ex.type === 'timed'
+        ? (appState.targetOverrides?.[ex.id] ?? ex.defaults?.durationSec)
+        : ex.defaults?.durationSec
+  };
   document.getElementById('diagram-modal-title').textContent = ex.name;
   const img = document.getElementById('diagram-modal-img');
   img.src = ex.diagram || FALLBACK_DIAGRAM_URI;
@@ -895,7 +914,7 @@ function openDiagramModal(exerciseId) {
   img.onerror = () => {
     img.src = FALLBACK_DIAGRAM_URI;
   };
-  document.getElementById('diagram-modal-cue').textContent = ex.cue || '';
+  document.getElementById('diagram-modal-cue').textContent = formatExerciseCue(ex.cue, activeValues);
   const pLabels = (ex.primaryMuscles || []).map((m) => catalog.muscles[m]?.label || m).join(', ');
   const sLabels = (ex.secondaryMuscles || []).map((m) => catalog.muscles[m]?.label || m).join(', ');
   document.getElementById('diagram-modal-muscles').textContent =
@@ -1220,6 +1239,7 @@ function bindEvents() {
       const draft = getDraftForExercise(ex);
       const delta = Number(actionEl.dataset.delta);
       draft.durationSec = adjustDurationSec(draft.durationSec || ex.defaults?.durationSec || 30, delta);
+      persistState(setTargetDurationOverride(appState, ex.id, draft.durationSec));
       const sw = getOrCreateStopwatch(ex, draft);
       sw.targetSec = draft.durationSec;
       feedback.hapticTap();
@@ -1233,7 +1253,7 @@ function bindEvents() {
       if (!slot) return;
       const ex = slot.activeExercise;
       const draft = getDraftForExercise(ex);
-      const raw = window.prompt('Enter hold duration in seconds:', draft.durationSec || 30);
+      const raw = window.prompt('Enter target hold duration in seconds:', draft.durationSec || 30);
       if (raw === null || !raw.trim()) return;
       const sec = Math.round(Number(raw.trim()));
       if (!Number.isFinite(sec) || sec < 1) {
@@ -1241,6 +1261,7 @@ function bindEvents() {
         return;
       }
       draft.durationSec = sec;
+      persistState(setTargetDurationOverride(appState, ex.id, sec));
       const sw = ui.stopwatches[ex.id];
       if (sw) sw.targetSec = sec;
       autoLogExercise(slot, ex, draft);
@@ -1390,7 +1411,8 @@ function bindEvents() {
       ...appState,
       customCatalog: null,
       equipmentOverrides: {},
-      priorityOverrides: {}
+      priorityOverrides: {},
+      targetOverrides: {}
     });
     ui.drafts = {};
     renderAll();

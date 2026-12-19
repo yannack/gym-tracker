@@ -23,16 +23,47 @@ export function buildSetDots(sets = 1, bothSides = false) {
   return dots;
 }
 
-function hydrateExercise(ex, logs, todayDate) {
+export function formatExerciseCue(cueTemplate, values = {}) {
+  if (!cueTemplate) return '';
+  const sec = Number(values.durationSec);
+  let durationLabel = '';
+  if (Number.isFinite(sec) && sec > 0) {
+    const rounded = Math.round(sec);
+    const mins = Math.floor(rounded / 60);
+    const rem = rounded % 60;
+    if (mins === 0) {
+      durationLabel = `${rem}s`;
+    } else if (rem === 0) {
+      durationLabel = `${mins}m`;
+    } else {
+      durationLabel = `${mins}m ${rem}s`;
+    }
+  }
+
+  return String(cueTemplate)
+    .replace(/\{duration\}/g, durationLabel || `${values.durationSec ?? ''}s`)
+    .replace(/\{reps\}/g, values.reps !== null && values.reps !== undefined ? String(values.reps) : '')
+    .replace(/\{sets\}/g, values.sets !== null && values.sets !== undefined ? String(values.sets) : '');
+}
+
+function hydrateExercise(ex, logs, todayDate, targetOverrides = {}) {
   const lastPerformance = getLastPerformance(logs, ex.id, todayDate);
   const todayLog = getTodayLog(logs, ex.id, todayDate);
   const source = todayLog || lastPerformance || ex.defaults || {};
+
+  const timedTargetSec =
+    Number.isFinite(targetOverrides?.[ex.id]) && targetOverrides[ex.id] > 0
+      ? Math.round(targetOverrides[ex.id])
+      : (ex.defaults?.durationSec ?? 30);
 
   const initialValues = {
     weightLb: source.weightLb !== undefined ? source.weightLb : (ex.defaults?.weightLb ?? null),
     sets: source.sets ?? ex.defaults?.sets ?? 1,
     reps: source.reps ?? ex.defaults?.reps ?? null,
-    durationSec: source.durationSec ?? ex.defaults?.durationSec ?? null,
+    durationSec:
+      ex.type === 'timed'
+        ? timedTargetSec
+        : (source.durationSec ?? ex.defaults?.durationSec ?? null),
     level: source.level ?? ex.defaults?.level ?? null
   };
 
@@ -153,7 +184,9 @@ export function buildRoutineView(catalog, state, todayDate) {
 
     const slots = primaryExercises.map((primaryEx, index) => {
       const rawVariants = [primaryEx, ...(childrenByParent.get(primaryEx.id) || [])];
-      const variants = rawVariants.map((v) => hydrateExercise(v, logs, todayDate));
+      const variants = rawVariants.map((v) =>
+        hydrateExercise(v, logs, todayDate, state?.targetOverrides || {})
+      );
 
       const loggedVariant = variants.find((v) => v.todayLog !== null) || null;
       const selectedId = state?.selectedVariants?.[primaryEx.id];

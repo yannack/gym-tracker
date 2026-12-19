@@ -190,6 +190,10 @@ export function importBackupState(currentState, importedState, mode = 'merge') {
       ...(currentState?.selectedVariants || {}),
       ...(importedState?.selectedVariants || {})
     },
+    targetOverrides: {
+      ...(currentState?.targetOverrides || {}),
+      ...(importedState?.targetOverrides || {})
+    },
     logs: mergedLogs
   };
 }
