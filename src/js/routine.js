@@ -3,7 +3,12 @@
  */
 
 import { computeMuscleFreshness } from './freshness.js';
-import { getLastPerformance, getTodayLog } from './state.js';
+import {
+  getLastPerformance,
+  getTodayLog,
+  selectVariant,
+  undoTodayLog
+} from './state.js';
 
 export function buildSetDots(sets = 1, bothSides = false) {
   const count = Math.max(1, Number(sets) || 1);
@@ -90,6 +95,39 @@ export function partitionPhaseForDisplay(
     .sort(compareFreshnessScore);
 
   return { fresh, done, resting, totalCount: ordered.length };
+}
+
+export function canShowSwapPill(slot, isExpanded = false) {
+  if (!slot || !Array.isArray(slot.variants) || slot.variants.length <= 1) {
+    return false;
+  }
+  if (slot.completedToday && !isExpanded) {
+    return false;
+  }
+  return true;
+}
+
+export function applyVariantSwap(state, slot, variantId, todayDate, confirmFn = null) {
+  if (!slot || !variantId || slot.activeExercise?.id === variantId) {
+    return { state, swapped: false, clearedLog: false };
+  }
+  if (slot.completedToday) {
+    const approved = typeof confirmFn === 'function' ? Boolean(confirmFn(slot, variantId)) : false;
+    if (!approved) {
+      return { state, swapped: false, clearedLog: false };
+    }
+    const cleared = undoTodayLog(state, todayDate, slot.activeExercise.id);
+    return {
+      state: selectVariant(cleared, slot.slotId, variantId),
+      swapped: true,
+      clearedLog: true
+    };
+  }
+  return {
+    state: selectVariant(state, slot.slotId, variantId),
+    swapped: true,
+    clearedLog: false
+  };
 }
 
 export function buildRoutineView(catalog, state, todayDate) {

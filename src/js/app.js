@@ -24,7 +24,9 @@ import {
 import {
   buildSetDots,
   buildRoutineView,
-  partitionPhaseForDisplay
+  partitionPhaseForDisplay,
+  canShowSwapPill,
+  applyVariantSwap
 } from './routine.js';
 import {
   getRecentExerciseLogs,
@@ -34,7 +36,8 @@ import {
 import {
   StopwatchController,
   adjustDurationSec,
-  formatDuration
+  formatDuration,
+  resolveDurationOnTimerStop
 } from './timer.js';
 import {
   serializeBackup,
@@ -207,7 +210,7 @@ function formatFreshnessBadge(slot) {
 }
 
 function getOrCreateStopwatch(ex, draft) {
-  const targetSec = ex.lastPerformance?.durationSec || ex.defaults?.durationSec || draft.durationSec || 30;
+  const targetSec = draft.durationSec || ex.lastPerformance?.durationSec || ex.defaults?.durationSec || 30;
   let sw = ui.stopwatches[ex.id];
   if (!sw) {
     sw = new StopwatchController({
@@ -406,11 +409,17 @@ function renderExpandedBody(slot, catalog) {
     `;
   } else if (ex.type === 'timed') {
     const sw = getOrCreateStopwatch(ex, draft);
-    const liveSec = sw.running || sw.recordedSec !== null ? sw.getDisplaySec() : (draft.durationSec || 30);
-    const targetSec = sw.targetSec || draft.durationSec || 30;
+    const savedSec = draft.durationSec || ex.defaults?.durationSec || 30;
+    const liveSec = sw.running || sw.recordedSec !== null ? sw.getDisplaySec() : 0;
+    const targetSec = sw.targetSec || savedSec;
     const dots = buildSetDots(draft.sets || 1, ex.bothSides);
     const checkedSet = ui.checkedDots[ex.id] || new Set();
     const sideBadge = ex.bothSides ? `<span>Side: <strong>${sw.currentSide === 'L' ? 'Left' : 'Right'}</strong></span>` : '<span>Isometric / Timed Hold</span>';
+    const statusText = sw.running
+      ? 'Screen stay-awake active...'
+      : sw.recordedSec !== null
+        ? `Last run: ${formatDuration(sw.recordedSec)} · Saved duration: ${formatDuration(savedSec)}`
+        : `Saved duration: ${formatDuration(savedSec)} (adjust manually below)`;
 
     controlsHtml = `
       <div class="stopwatch-panel">
@@ -420,12 +429,12 @@ function renderExpandedBody(slot, catalog) {
         </div>
         <div class="stopwatch-clock ${sw.milestoneFired ? 'milestone-hit' : ''}" data-sw-clock="${escapeHtml(ex.id)}">${formatDuration(liveSec)}</div>
         <div class="stopwatch-status" data-sw-status="${escapeHtml(ex.id)}">
-          ${sw.running ? 'Screen stay-awake active...' : `Recorded hold: ${formatDuration(draft.durationSec || 30)}`}
+          ${statusText}
         </div>
         <div class="stopwatch-btns">
           ${
             sw.running
-              ? `<button type="button" class="btn btn-danger" data-action="sw-stop" data-slot="${escapeHtml(slot.slotId)}">⏹ Stop &amp; Save</button>`
+              ? `<button type="button" class="btn btn-danger" data-action="sw-stop" data-slot="${escapeHtml(slot.slotId)}">⏹ Stop</button>`
               : `<button type="button" class="btn btn-primary" data-action="sw-start" data-slot="${escapeHtml(slot.slotId)}">▶ Start Timer</button>`
           }
           ${
@@ -437,7 +446,7 @@ function renderExpandedBody(slot, catalog) {
         <div class="override-bar">
           <button type="button" class="override-btn" data-action="adjust-sec" data-slot="${escapeHtml(slot.slotId)}" data-delta="-5">-5s</button>
           <button type="button" class="override-btn" data-action="adjust-sec" data-slot="${escapeHtml(slot.slotId)}" data-delta="-1">-1s</button>
-          <button type="button" class="override-btn" data-action="prompt-sec" data-slot="${escapeHtml(slot.slotId)}">${formatDuration(draft.durationSec || 30)}</button>
+          <button type="button" class="override-btn" data-action="prompt-sec" data-slot="${escapeHtml(slot.slotId)}" title="Tap to type duration">${formatDuration(savedSec)}</button>
           <button type="button" class="override-btn" data-action="adjust-sec" data-slot="${escapeHtml(slot.slotId)}" data-delta="1">+1s</button>
           <button type="button" class="override-btn" data-action="adjust-sec" data-slot="${escapeHtml(slot.slotId)}" data-delta="5">+5s</button>
         </div>
@@ -558,7 +567,7 @@ function renderSlotCard(slot, catalog) {
 
   const otherVariants = slot.variants.filter((v) => v.id !== ex.id);
   const swapBarHtml =
-    otherVariants.length > 0
+    canShowSwapPill(slot, isExpanded) && otherVariants.length > 0
       ? `<div class="swap-bar">
           ${otherVariants
             .map(
@@ -997,12 +1006,23 @@ function bindEvents() {
       const { slot } = findSlot(slotId);
       if (!slot) return;
 
-      if (slot.completedToday && slot.activeExercise.id !== variantId) {
-        const nextUndo = undoTodayLog(appState, getLocalTodayYmd(), slot.activeExercise.id);
-        persistState(selectVariant(nextUndo, slotId, variantId));
+      const targetVariant = slot.variants.find((v) => v.id === variantId);
+      const res = applyVariantSwap(
+        appState,
+        slot,
+        variantId,
+        getLocalTodayYmd(),
+        (s) =>
+          window.confirm(
+            `You already logged ${s.activeExercise.name} today. Switch to ${targetVariant?.name || 'this variant'} and clear today's log?`
+          )
+      );
+      if (!res.swapped) return;
+
+      persistState(res.state);
+      if (res.clearedLog) {
+        delete ui.checkedDots[slot.activeExercise.id];
         showToast('Swapped variant (cleared previous log for slot)');
-      } else {
-        persistState(selectVariant(appState, slotId, variantId));
       }
       feedback.hapticTap();
       renderAll();
@@ -1156,8 +1176,12 @@ function bindEvents() {
       const ex = slot.activeExercise;
       const draft = getDraftForExercise(ex);
       const sw = getOrCreateStopwatch(ex, draft);
-      const recorded = sw.stop();
-      draft.durationSec = recorded;
+      const elapsed = sw.stop();
+      draft.durationSec = resolveDurationOnTimerStop(
+        draft.durationSec,
+        elapsed,
+        ex.defaults?.durationSec || 30
+      );
       syncStopwatchLoop();
       autoLogExercise(slot, ex, draft);
       feedback.hapticTap(25);
@@ -1174,7 +1198,12 @@ function bindEvents() {
       wakeLock.acquire();
       const sw = getOrCreateStopwatch(ex, draft);
       if (sw.running) {
-        draft.durationSec = sw.stop();
+        const elapsed = sw.stop();
+        draft.durationSec = resolveDurationOnTimerStop(
+          draft.durationSec,
+          elapsed,
+          ex.defaults?.durationSec || 30
+        );
         autoLogExercise(slot, ex, draft);
       }
       sw.nextSide({ autoStart: true });
@@ -1190,12 +1219,9 @@ function bindEvents() {
       const ex = slot.activeExercise;
       const draft = getDraftForExercise(ex);
       const delta = Number(actionEl.dataset.delta);
+      draft.durationSec = adjustDurationSec(draft.durationSec || ex.defaults?.durationSec || 30, delta);
       const sw = getOrCreateStopwatch(ex, draft);
-      if (sw.recordedSec !== null && !sw.running) {
-        draft.durationSec = sw.adjustDurationSec(delta);
-      } else {
-        draft.durationSec = adjustDurationSec(draft.durationSec || 30, delta);
-      }
+      sw.targetSec = draft.durationSec;
       feedback.hapticTap();
       autoLogExercise(slot, ex, draft);
       renderAll();
@@ -1216,7 +1242,7 @@ function bindEvents() {
       }
       draft.durationSec = sec;
       const sw = ui.stopwatches[ex.id];
-      if (sw && !sw.running) sw.recordedSec = sec;
+      if (sw) sw.targetSec = sec;
       autoLogExercise(slot, ex, draft);
       renderAll();
       return;

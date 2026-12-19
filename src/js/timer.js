@@ -7,6 +7,17 @@ export function adjustDurationSec(currentSec, deltaSec) {
   return Math.max(1, Math.round((Number(currentSec) || 0) + Number(deltaSec)));
 }
 
+export function resolveDurationOnTimerStop(
+  currentDurationSec,
+  _stopwatchElapsedSec,
+  fallbackSec = 30
+) {
+  if (Number.isFinite(currentDurationSec) && currentDurationSec > 0) {
+    return Math.round(currentDurationSec);
+  }
+  return Math.max(1, Math.round(Number(fallbackSec) || 30));
+}
+
 export function formatDuration(totalSec) {
   const safe = Math.max(0, Math.round(Number(totalSec) || 0));
   const mins = Math.floor(safe / 60);
