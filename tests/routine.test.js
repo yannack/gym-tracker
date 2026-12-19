@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import {
   buildSetDots,
   buildRoutineView,
-  partitionPhaseForDisplay
+  partitionPhaseForDisplay,
+  canShowSwapPill,
+  applyVariantSwap
 } from '../src/js/routine.js';
 import {
   createInitialState,
@@ -171,4 +173,58 @@ test('partitionPhaseForDisplay preserves sorted freshSlots/restingSlots order an
   });
   assert.equal(anchoredDisplay.fresh.some((s) => s.slotId === 'db-bench-press'), true);
   assert.equal(anchoredDisplay.done.some((s) => s.slotId === 'db-bench-press'), false);
+});
+
+test('canShowSwapPill hides swap button on collapsed completed cards to prevent accidental taps', () => {
+  let state = createInitialState();
+  let strength = buildRoutineView(catalog, state, '2026-12-19').phases.find((p) => p.id === 'strength');
+  let plankSlot = strength.slots.find((s) => s.slotId === 'plank');
+  const benchSlot = strength.slots.find((s) => s.slotId === 'db-bench-press');
+
+  // Single-variant slot never shows swap pill
+  assert.equal(canShowSwapPill(benchSlot, false), false);
+  // Unlogged multi-variant slot shows swap pill whether collapsed or expanded
+  assert.equal(canShowSwapPill(plankSlot, false), true);
+  assert.equal(canShowSwapPill(plankSlot, true), true);
+
+  // Once logged today, hide swap pill when collapsed; only allow when explicitly expanded
+  state = upsertTodayLog(state, '2026-12-19', 'plank', { sets: 3, durationSec: 30, weightLb: 0 });
+  strength = buildRoutineView(catalog, state, '2026-12-19').phases.find((p) => p.id === 'strength');
+  plankSlot = strength.slots.find((s) => s.slotId === 'plank');
+  assert.equal(canShowSwapPill(plankSlot, false), false);
+  assert.equal(canShowSwapPill(plankSlot, true), true);
+});
+
+test('applyVariantSwap protects completed logs with confirmation and preserves log on cancel', () => {
+  let state = createInitialState();
+  let strength = buildRoutineView(catalog, state, '2026-12-19').phases.find((p) => p.id === 'strength');
+  let plankSlot = strength.slots.find((s) => s.slotId === 'plank');
+
+  // Unlogged slot swaps immediately without needing confirmation
+  let confirmCalls = 0;
+  const unloggedSwap = applyVariantSwap(state, plankSlot, 'dynamic-plank', '2026-12-19', () => {
+    confirmCalls += 1;
+    return false;
+  });
+  assert.equal(unloggedSwap.swapped, true);
+  assert.equal(unloggedSwap.clearedLog, false);
+  assert.equal(confirmCalls, 0);
+
+  // Logged slot: canceling confirmation must NOT delete today's log or swap variant
+  state = upsertTodayLog(createInitialState(), '2026-12-19', 'plank', { sets: 3, durationSec: 30, weightLb: 0 });
+  strength = buildRoutineView(catalog, state, '2026-12-19').phases.find((p) => p.id === 'strength');
+  plankSlot = strength.slots.find((s) => s.slotId === 'plank');
+
+  const canceled = applyVariantSwap(state, plankSlot, 'dynamic-plank', '2026-12-19', () => false);
+  assert.equal(canceled.swapped, false);
+  assert.equal(canceled.clearedLog, false);
+  assert.equal(canceled.state.logs.length, 1);
+  assert.equal(canceled.state.logs[0].exerciseId, 'plank');
+
+  // Logged slot: confirming swaps variant and clears the replaced today log
+  const confirmed = applyVariantSwap(state, plankSlot, 'dynamic-plank', '2026-12-19', () => true);
+  assert.equal(confirmed.swapped, true);
+  assert.equal(confirmed.clearedLog, true);
+  assert.equal(confirmed.state.logs.length, 0);
+  assert.equal(confirmed.state.selectedVariants.plank, 'dynamic-plank');
 });

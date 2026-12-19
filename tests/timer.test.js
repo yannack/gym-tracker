@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {
   StopwatchController,
   adjustDurationSec,
-  formatDuration
+  formatDuration,
+  resolveDurationOnTimerStop
 } from '../src/js/timer.js';
 
 test('StopwatchController uses wall-clock delta and fires target milestone chime exactly once', () => {
@@ -81,4 +82,14 @@ test('formatDuration renders mm:ss zero-padded strings', () => {
   assert.equal(formatDuration(15), '00:15');
   assert.equal(formatDuration(65), '01:05');
   assert.equal(formatDuration(1500), '25:00');
+});
+
+test('resolveDurationOnTimerStop preserves manual saved duration instead of overwriting with stopwatch elapsed time', () => {
+  // User set 30s target, stopped stopwatch late at 34s -> saved duration stays 30s
+  assert.equal(resolveDurationOnTimerStop(30, 34, 30), 30);
+  // User stopped early at 12s -> saved duration still stays 30s until manually edited
+  assert.equal(resolveDurationOnTimerStop(30, 12, 30), 30);
+  // Only falls back to defaultSec when no saved duration exists yet
+  assert.equal(resolveDurationOnTimerStop(null, 34, 30), 30);
+  assert.equal(resolveDurationOnTimerStop(undefined, 20, 15), 15);
 });
