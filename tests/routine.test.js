@@ -6,13 +6,15 @@ import {
   buildRoutineView,
   partitionPhaseForDisplay,
   canShowSwapPill,
-  applyVariantSwap
+  applyVariantSwap,
+  formatExerciseCue
 } from '../src/js/routine.js';
 import {
   createInitialState,
   upsertTodayLog,
   selectVariant,
-  togglePriorityOverride
+  togglePriorityOverride,
+  setTargetDurationOverride
 } from '../src/js/state.js';
 
 const catalog = JSON.parse(
@@ -227,4 +229,46 @@ test('applyVariantSwap protects completed logs with confirmation and preserves l
   assert.equal(confirmed.clearedLog, true);
   assert.equal(confirmed.state.logs.length, 0);
   assert.equal(confirmed.state.selectedVariants.plank, 'dynamic-plank');
+});
+
+test('timed exercise main card duration uses target override or catalog default rather than prior logged duration', () => {
+  let state = createInitialState();
+  // Prior session logged 34s (stopped 4s late), while catalog default target is 30s
+  state = upsertTodayLog(state, '2026-12-17', 'plank', { sets: 3, durationSec: 34, weightLb: 0 });
+
+  let strength = buildRoutineView(catalog, state, '2026-12-19').phases.find((p) => p.id === 'strength');
+  let plank = strength.slots.find((s) => s.slotId === 'plank').activeExercise;
+  // Historical log still preserved for Log / Last time
+  assert.equal(plank.lastPerformance.durationSec, 34);
+  // Main card / target stays at 30s default rather than drifting to 34s
+  assert.equal(plank.initialValues.durationSec, 30);
+
+  // Manual target bump to 45s persists across sessions
+  state = setTargetDurationOverride(state, 'plank', 45);
+  strength = buildRoutineView(catalog, state, '2026-12-19').phases.find((p) => p.id === 'strength');
+  plank = strength.slots.find((s) => s.slotId === 'plank').activeExercise;
+  assert.equal(plank.initialValues.durationSec, 45);
+});
+
+test('formatExerciseCue interpolates {duration}, {reps}, and {sets} templates dynamically', () => {
+  assert.equal(
+    formatExerciseCue('Hold with long neck for {duration}.', { durationSec: 15 }),
+    'Hold with long neck for 15s.'
+  );
+  assert.equal(
+    formatExerciseCue('Hold for {duration}.', { durationSec: 60 }),
+    'Hold for 1m.'
+  );
+  assert.equal(
+    formatExerciseCue('Hold for {duration}.', { durationSec: 75 }),
+    'Hold for 1m 15s.'
+  );
+  assert.equal(
+    formatExerciseCue('Flow smoothly ({reps} cycles).', { reps: 25 }),
+    'Flow smoothly (25 cycles).'
+  );
+  assert.equal(
+    formatExerciseCue('Plain cue with no tokens.', { durationSec: 30 }),
+    'Plain cue with no tokens.'
+  );
 });
