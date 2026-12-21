@@ -34,3 +34,9 @@ Zero third-party `npm` dependencies (uses Node 24's built-in `node:test` runner)
 npm test
 npm run build
 ```
+
+---
+
+## 📜 License
+
+Licensed under the **GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)** — see [`LICENSE`](LICENSE) for the full text.
