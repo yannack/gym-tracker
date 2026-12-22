@@ -16,7 +16,7 @@ import {
 } from '../src/js/history.js';
 
 const catalog = JSON.parse(
-  fs.readFileSync(new URL('../src/catalog.json', import.meta.url), 'utf8')
+  fs.readFileSync(new URL('./fixtures/sample_catalog.json', import.meta.url), 'utf8')
 );
 
 test('getLastPerformance preserves baseline strictly before todayDate even after editing today weight', () => {

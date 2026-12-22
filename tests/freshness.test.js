@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { daysBetweenDates, computeMuscleFreshness } from '../src/js/freshness.js';
 
 const catalog = JSON.parse(
-  fs.readFileSync(new URL('../src/catalog.json', import.meta.url), 'utf8')
+  fs.readFileSync(new URL('./fixtures/sample_catalog.json', import.meta.url), 'utf8')
 );
 
 test('daysBetweenDates computes exact calendar day delta across DST boundaries', () => {

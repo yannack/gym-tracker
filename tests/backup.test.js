@@ -13,10 +13,26 @@ const catalog = JSON.parse(
   fs.readFileSync(new URL('../src/catalog.json', import.meta.url), 'utf8')
 );
 
-test('validateCatalog accepts starter 22-exercise catalog and flags broken variantOf references', () => {
+test('validateCatalog accepts live src/catalog.json, checks diagram assets & sw.js precache, and flags broken variantOf references', () => {
   const ok = validateCatalog(catalog);
   assert.equal(ok.valid, true);
   assert.deepEqual(ok.errors, []);
+
+  // Generic live catalog integrity: every referenced equipmentProfile, diagram file, and sw.js precache entry must exist
+  const swText = fs.readFileSync(new URL('../src/sw.js', import.meta.url), 'utf8');
+  for (const ex of catalog.exercises) {
+    if (ex.equipmentProfile) {
+      assert.ok(
+        catalog.equipmentProfiles?.[ex.equipmentProfile],
+        `Missing equipmentProfile "${ex.equipmentProfile}" referenced by "${ex.id}"`
+      );
+    }
+    if (ex.diagram) {
+      const imgUrl = new URL(`../src/${ex.diagram}`, import.meta.url);
+      assert.ok(fs.existsSync(imgUrl), `Missing diagram file src/${ex.diagram} for "${ex.id}"`);
+      assert.ok(swText.includes(`./${ex.diagram}`), `Diagram ./${ex.diagram} not precached in src/sw.js`);
+    }
+  }
 
   const broken = {
     ...catalog,

@@ -19,7 +19,7 @@ import {
 import { stepWeight } from '../src/js/increments.js';
 
 const catalog = JSON.parse(
-  fs.readFileSync(new URL('../src/catalog.json', import.meta.url), 'utf8')
+  fs.readFileSync(new URL('./fixtures/sample_catalog.json', import.meta.url), 'utf8')
 );
 
 test('buildSetDots produces numbered dots and L/R bilateral dots when bothSides is true', () => {
