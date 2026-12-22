@@ -97,6 +97,7 @@ export function partitionPhaseForDisplay(
   {
     expandedSlotId = null,
     anchoredBucketBySlot = {},
+    anchoredOrderByBucket = {},
     selectedMuscleFilter = null
   } = {}
 ) {
@@ -117,13 +118,29 @@ export function partitionPhaseForDisplay(
     ...(phase.restingSlots || [])
   ].filter(matchesFilter);
 
-  const fresh = ordered
-    .filter((s) => effectiveBucket(s) === 'fresh')
-    .sort(compareFreshnessScore);
+  const sortBucket = (slots, bucketName) => {
+    const anchoredIds = expandedSlotId ? anchoredOrderByBucket?.[bucketName] : null;
+    if (Array.isArray(anchoredIds) && anchoredIds.length > 0) {
+      const rank = new Map(anchoredIds.map((id, idx) => [id, idx]));
+      return slots.sort((a, b) => {
+        const ra = rank.has(a.slotId) ? rank.get(a.slotId) : Infinity;
+        const rb = rank.has(b.slotId) ? rank.get(b.slotId) : Infinity;
+        if (ra !== rb) return ra - rb;
+        return compareFreshnessScore(a, b);
+      });
+    }
+    return slots.sort(compareFreshnessScore);
+  };
+
+  const fresh = sortBucket(
+    ordered.filter((s) => effectiveBucket(s) === 'fresh'),
+    'fresh'
+  );
   const done = ordered.filter((s) => effectiveBucket(s) === 'done_today');
-  const resting = ordered
-    .filter((s) => effectiveBucket(s) === 'resting')
-    .sort(compareFreshnessScore);
+  const resting = sortBucket(
+    ordered.filter((s) => effectiveBucket(s) === 'resting'),
+    'resting'
+  );
 
   return { fresh, done, resting, totalCount: ordered.length };
 }

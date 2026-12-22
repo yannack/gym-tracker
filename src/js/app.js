@@ -78,6 +78,7 @@ const ui = {
   selectedMuscleFilter: null,
   expandedSlotId: null,
   anchoredBucketBySlot: {},
+  anchoredOrderByBucket: {},
   phase1ForceOpen: false,
   showVarietyByPhase: {},
   drafts: {},
@@ -684,6 +685,7 @@ function renderTodayView(routineView, catalog) {
       const { fresh, done, resting, totalCount } = partitionPhaseForDisplay(phase, {
         expandedSlotId: ui.expandedSlotId,
         anchoredBucketBySlot: ui.anchoredBucketBySlot,
+        anchoredOrderByBucket: ui.anchoredOrderByBucket,
         selectedMuscleFilter: ui.selectedMuscleFilter
       });
 
@@ -1007,11 +1009,26 @@ function bindEvents() {
       const slotId = actionEl.dataset.slot;
       if (ui.expandedSlotId === slotId) {
         delete ui.anchoredBucketBySlot[slotId];
+        ui.anchoredOrderByBucket = {};
         ui.expandedSlotId = null;
       } else {
         ui.anchoredBucketBySlot = {};
-        const { slot } = findSlot(slotId);
-        if (slot) ui.anchoredBucketBySlot[slotId] = slot.bucket;
+        ui.anchoredOrderByBucket = {};
+        const { slot, catalog } = findSlot(slotId);
+        if (slot) {
+          ui.anchoredBucketBySlot[slotId] = slot.bucket;
+          const view = buildRoutineView(catalog, appState, getLocalTodayYmd());
+          const phase = view.phases.find((p) => p.id === slot.phase);
+          if (phase && phase.mode === 'freshness_auto') {
+            const snap = partitionPhaseForDisplay(phase, {
+              selectedMuscleFilter: ui.selectedMuscleFilter
+            });
+            ui.anchoredOrderByBucket = {
+              fresh: snap.fresh.map((s) => s.slotId),
+              resting: snap.resting.map((s) => s.slotId)
+            };
+          }
+        }
         ui.expandedSlotId = slotId;
       }
       renderAll();
