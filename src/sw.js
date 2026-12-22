@@ -15,6 +15,7 @@ const STATIC_PRECACHE_URLS = [
   './icons/icon-maskable-512.png',
   './img/exercises/elliptical.webp',
   './img/exercises/rowing-machine.webp',
+  './img/exercises/low-row-machine.webp',
   './img/exercises/incline-db-row.webp',
   './img/exercises/cable-lat-pulldown.webp',
   './img/exercises/cable-face-pull.webp',

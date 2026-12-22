@@ -15,8 +15,13 @@
     },
     "cable_pulldown": {
       "label": "Lat Pulldown Stack",
-      "stepLb": 5,
-      "availableWeights": null
+      "stepLb": 15,
+      "availableWeights": [25, 40, 55, 70, 85, 100, 115, 130, 145, 160, 175, 190, 205, 220, 235, 250, 265, 280, 295]
+    },
+    "cable_low_row": {
+      "label": "Low Row Stack",
+      "stepLb": 15,
+      "availableWeights": [25, 40, 55, 70, 85, 100, 115, 130, 145, 160, 175, 190, 205, 220, 235, 250, 265, 280, 295]
     },
     "cable_functional": {
       "label": "Cable Column Stack",
@@ -108,14 +113,32 @@
       "defaults": { "durationSec": 600, "level": 5, "sets": 1, "reps": null, "weightLb": null }
     },
     {
+      "id": "low-row-machine",
+      "name": "Seated Low Row Machine",
+      "phase": "strength",
+      "type": "weight_reps",
+      "equipment": "Low Row Cable Machine",
+      "equipmentProfile": "cable_low_row",
+      "priority": true,
+      "variantOf": null,
+      "perSideWeight": false,
+      "bothSides": false,
+      "stepLb": 15,
+      "primaryMuscles": ["mid_back"],
+      "secondaryMuscles": ["biceps", "lats", "shoulders"],
+      "cue": "Sit tall with feet braced; pull close-grip handle smoothly to lower ribs squeezing shoulder blades.",
+      "diagram": "img/exercises/low-row-machine.webp",
+      "defaults": { "weightLb": 70, "sets": 3, "reps": 12, "durationSec": null, "level": null }
+    },
+    {
       "id": "incline-db-row",
       "name": "Incline Dumbbell Row",
       "phase": "strength",
       "type": "weight_reps",
       "equipment": "Incline Bench + Dumbbells",
       "equipmentProfile": "dumbbells",
-      "priority": true,
-      "variantOf": null,
+      "priority": false,
+      "variantOf": "low-row-machine",
       "perSideWeight": true,
       "bothSides": false,
       "stepLb": 5,
@@ -136,7 +159,7 @@
       "variantOf": null,
       "perSideWeight": false,
       "bothSides": false,
-      "stepLb": 5,
+      "stepLb": 15,
       "primaryMuscles": ["lats"],
       "secondaryMuscles": ["biceps"],
       "cue": "Overhand grip slightly wider than shoulders; pull bar smoothly to upper chest (target 10-12 reps).",
