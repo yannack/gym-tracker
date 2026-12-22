@@ -16,6 +16,7 @@ import {
   togglePriorityOverride,
   setTargetDurationOverride
 } from '../src/js/state.js';
+import { stepWeight } from '../src/js/increments.js';
 
 const catalog = JSON.parse(
   fs.readFileSync(new URL('../src/catalog.json', import.meta.url), 'utf8')
@@ -98,7 +99,7 @@ test('Phase 2 auto-sorts fresh muscles oldest-trained first, uses secondary musc
 
   const freshIds = strength.freshSlots.map((s) => s.slotId);
   // Untouched triceps (Infinity primary, Infinity secondary) sorts ahead of mid_back (Infinity primary, 0d secondary from rowing)
-  assert.ok(freshIds.indexOf('cable-triceps-pushdown') < freshIds.indexOf('incline-db-row'));
+  assert.ok(freshIds.indexOf('cable-triceps-pushdown') < freshIds.indexOf('low-row-machine'));
   // 7d-rested lats sorts ahead of 4d-rested chest
   assert.ok(freshIds.indexOf('cable-lat-pulldown') < freshIds.indexOf('db-bench-press'));
 });
@@ -130,7 +131,7 @@ test('slots whose primary muscle was taxed as a secondary muscle today slide to 
   // Before Rowing today: 6d Mid-Back and 5d Biceps sort ahead of 4d Chest
   let strength = buildRoutineView(catalog, state, '2026-12-16').phases.find((p) => p.id === 'strength');
   let freshIds = strength.freshSlots.map((s) => s.slotId);
-  assert.ok(freshIds.indexOf('incline-db-row') < freshIds.indexOf('db-bench-press'));
+  assert.ok(freshIds.indexOf('low-row-machine') < freshIds.indexOf('db-bench-press'));
   assert.ok(freshIds.indexOf('incline-db-curl') < freshIds.indexOf('db-bench-press'));
 
   // Log Rowing today (secondary: mid_back, quads, glutes_hips, biceps)
@@ -138,7 +139,7 @@ test('slots whose primary muscle was taxed as a secondary muscle today slide to 
   strength = buildRoutineView(catalog, state, '2026-12-16').phases.find((p) => p.id === 'strength');
   freshIds = strength.freshSlots.map((s) => s.slotId);
 
-  const rowSlot = strength.freshSlots.find((s) => s.slotId === 'incline-db-row');
+  const rowSlot = strength.freshSlots.find((s) => s.slotId === 'low-row-machine');
   const curlSlot = strength.freshSlots.find((s) => s.slotId === 'incline-db-curl');
   const benchSlot = strength.freshSlots.find((s) => s.slotId === 'db-bench-press');
 
@@ -147,7 +148,7 @@ test('slots whose primary muscle was taxed as a secondary muscle today slide to 
   assert.equal(benchSlot.taxedToday, false);
 
   // Untouched 4d Chest now floats above taxed-today 6d Mid-Back and 5d Biceps
-  assert.ok(freshIds.indexOf('db-bench-press') < freshIds.indexOf('incline-db-row'));
+  assert.ok(freshIds.indexOf('db-bench-press') < freshIds.indexOf('low-row-machine'));
   assert.ok(freshIds.indexOf('db-bench-press') < freshIds.indexOf('incline-db-curl'));
 });
 
@@ -158,13 +159,13 @@ test('partitionPhaseForDisplay preserves sorted freshSlots/restingSlots order an
   let strength = buildRoutineView(catalog, state, '2026-12-16').phases.find((p) => p.id === 'strength');
   let display = partitionPhaseForDisplay(strength);
 
-  // UI render list must match sorted freshSlots (Bench Press ahead of Incline DB Row), NOT static catalog order
+  // UI render list must match sorted freshSlots (Bench Press ahead of Low Row), NOT static catalog order
   const renderedFreshIds = display.fresh.map((s) => s.slotId);
   assert.deepEqual(
     renderedFreshIds,
     strength.freshSlots.map((s) => s.slotId)
   );
-  assert.ok(renderedFreshIds.indexOf('db-bench-press') < renderedFreshIds.indexOf('incline-db-row'));
+  assert.ok(renderedFreshIds.indexOf('db-bench-press') < renderedFreshIds.indexOf('low-row-machine'));
 
   // When an expanded card in 'fresh' is auto-saved today, anchoring keeps it in 'fresh' until collapsed
   state = upsertTodayLog(state, '2026-12-16', 'db-bench-press', { weightLb: 25, sets: 3, reps: 12 });
@@ -271,4 +272,22 @@ test('formatExerciseCue interpolates {duration}, {reps}, and {sets} templates dy
     formatExerciseCue('Plain cue with no tokens.', { durationSec: 30 }),
     'Plain cue with no tokens.'
   );
+});
+
+test('low-row-machine defaults to 70 lb 3x12 with 15 lb stack increments and swaps with incline-db-row', () => {
+  const state = createInitialState();
+  const strength = buildRoutineView(catalog, state, '2026-12-22').phases.find((p) => p.id === 'strength');
+  const rowSlot = strength.slots.find((s) => s.slotId === 'low-row-machine');
+  assert.ok(rowSlot);
+  assert.deepEqual(
+    rowSlot.variants.map((v) => v.id),
+    ['low-row-machine', 'incline-db-row']
+  );
+  const ex = rowSlot.activeExercise;
+  assert.equal(ex.initialValues.weightLb, 70);
+  assert.equal(ex.initialValues.sets, 3);
+  assert.equal(ex.initialValues.reps, 12);
+  assert.equal(stepWeight(70, -1, ex, catalog.equipmentProfiles), 55);
+  assert.equal(stepWeight(70, +1, ex, catalog.equipmentProfiles), 85);
+  assert.equal(stepWeight(25, -1, ex, catalog.equipmentProfiles), 25);
 });
