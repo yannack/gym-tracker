@@ -1,11 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { daysBetweenDates, computeMuscleFreshness } from '../src/js/freshness.js';
+import { createSyntheticCatalog } from './fixtures/synthetic_catalog.js';
 
-const catalog = JSON.parse(
-  fs.readFileSync(new URL('./fixtures/sample_catalog.json', import.meta.url), 'utf8')
-);
+const catalog = createSyntheticCatalog();
 
 test('daysBetweenDates computes exact calendar day delta across DST boundaries', () => {
   assert.equal(daysBetweenDates('2026-12-14', '2026-12-16'), 2);
@@ -14,55 +12,55 @@ test('daysBetweenDates computes exact calendar day delta across DST boundaries',
 });
 
 test('never-trained muscles report daysAgo Infinity and fresh status', () => {
-  const freshness = computeMuscleFreshness(catalog, [], '2026-12-16');
-  assert.equal(freshness.biceps.daysAgo, Infinity);
-  assert.equal(freshness.biceps.status, 'fresh');
-  assert.equal(freshness.chest.status, 'fresh');
+  const f = computeMuscleFreshness(catalog, [], '2026-12-16');
+  assert.equal(f.push_a.daysAgo, Infinity);
+  assert.equal(f.push_a.status, 'fresh');
 });
 
-test('primary muscles enter resting (< recoveryDays) and recover once >= recoveryDays', () => {
-  // Biceps recoveryDays = 3; trained Tuesday Dec 15 -> checked Thursday Dec 17 (2d < 3d)
-  const logs = [{ id: '2026-12-15:incline-db-curl', date: '2026-12-15', exerciseId: 'incline-db-curl' }];
-  const thu = computeMuscleFreshness(catalog, logs, '2026-12-17');
-  assert.equal(thu.biceps.daysAgo, 2);
-  assert.equal(thu.biceps.status, 'resting');
-
-  // Checked Friday Dec 18 (3d >= 3d) -> fresh again
-  const fri = computeMuscleFreshness(catalog, logs, '2026-12-18');
-  assert.equal(fri.biceps.daysAgo, 3);
-  assert.equal(fri.biceps.status, 'fresh');
-});
-
-test('logging either a primary exercise or its variantOf alternative today marks primary muscle hit_today', () => {
-  const logs = [{ id: '2026-12-16:dynamic-plank', date: '2026-12-16', exerciseId: 'dynamic-plank' }];
-  const freshness = computeMuscleFreshness(catalog, logs, '2026-12-16');
-  assert.equal(freshness.core.daysAgo, 0);
-  assert.equal(freshness.core.status, 'hit_today');
-  assert.equal(freshness.core.trainedToday, true);
-});
-
-test('10m Rowing warm-up records secondary muscle engagement without falsely fatiguing Phase 2 primary muscles', () => {
-  const logs = [{ id: '2026-12-16:rowing-machine', date: '2026-12-16', exerciseId: 'rowing-machine' }];
-  const freshness = computeMuscleFreshness(catalog, logs, '2026-12-16');
-
-  assert.equal(freshness.mid_back.daysAgo, Infinity);
-  assert.equal(freshness.mid_back.secondaryDaysAgo, 0);
-  assert.equal(freshness.mid_back.status, 'fresh');
-
-  assert.equal(freshness.quads.status, 'fresh');
-  assert.equal(freshness.quads.secondaryDaysAgo, 0);
-  assert.equal(freshness.biceps.status, 'fresh');
-});
-
-test('recoveryDays 0 muscles (lower_back, mobility, cardio) never enter resting or hit_today fatigue', () => {
+test('recovery windows honor explicit recoveryDays (2d, 3d) and defaultRecoveryDays fallback', () => {
+  // arms_a omits recoveryDays -> falls back to settings.defaultRecoveryDays (3); core_a has recoveryDays = 2
   const logs = [
-    { id: '2026-12-15:superman', date: '2026-12-15', exerciseId: 'superman' },
-    { id: '2026-12-16:in-corner-stretch', date: '2026-12-16', exerciseId: 'in-corner-stretch' }
+    { id: '2026-12-15:ex-arms-a', date: '2026-12-15', exerciseId: 'ex-arms-a' },
+    { id: '2026-12-15:ex-timed', date: '2026-12-15', exerciseId: 'ex-timed' }
   ];
-  const freshness = computeMuscleFreshness(catalog, logs, '2026-12-16');
-  assert.equal(freshness.lower_back.daysAgo, 1);
-  assert.equal(freshness.lower_back.status, 'fresh');
-  assert.equal(freshness.mobility.daysAgo, 0);
-  assert.equal(freshness.mobility.trainedToday, true);
-  assert.equal(freshness.mobility.status, 'fresh');
+
+  // 2 days later: 3d-default arms_a still resting, 2d core_a already fresh
+  const day2 = computeMuscleFreshness(catalog, logs, '2026-12-17');
+  assert.equal(day2.arms_a.daysAgo, 2);
+  assert.equal(day2.arms_a.status, 'resting');
+  assert.equal(day2.core_a.daysAgo, 2);
+  assert.equal(day2.core_a.status, 'fresh');
+
+  // 3 days later: arms_a recovers
+  const day3 = computeMuscleFreshness(catalog, logs, '2026-12-18');
+  assert.equal(day3.arms_a.status, 'fresh');
+});
+
+test('logging a variantOf exercise marks shared primary muscle hit_today', () => {
+  const logs = [{ id: '2026-12-16:ex-timed-alt', date: '2026-12-16', exerciseId: 'ex-timed-alt' }];
+  const f = computeMuscleFreshness(catalog, logs, '2026-12-16');
+  assert.equal(f.core_a.daysAgo, 0);
+  assert.equal(f.core_a.status, 'hit_today');
+  assert.equal(f.core_a.trainedToday, true);
+});
+
+test('secondary muscle engagement records secondaryDaysAgo without falsely fatiguing primary freshness', () => {
+  const logs = [{ id: '2026-12-16:cardio-synergist', date: '2026-12-16', exerciseId: 'cardio-synergist' }];
+  const f = computeMuscleFreshness(catalog, logs, '2026-12-16');
+  assert.equal(f.pull_a.daysAgo, Infinity);
+  assert.equal(f.pull_a.secondaryDaysAgo, 0);
+  assert.equal(f.pull_a.status, 'fresh');
+  assert.equal(f.legs_a.secondaryDaysAgo, 0);
+  assert.equal(f.legs_a.status, 'fresh');
+});
+
+test('recoveryDays 0 muscles never enter resting or hit_today fatigue', () => {
+  const logs = [
+    { id: '2026-12-15:ex-daily-timed', date: '2026-12-15', exerciseId: 'ex-daily-timed' },
+    { id: '2026-12-16:ex-daily-reps', date: '2026-12-16', exerciseId: 'ex-daily-reps' }
+  ];
+  const f = computeMuscleFreshness(catalog, logs, '2026-12-16');
+  assert.equal(f.daily_a.status, 'fresh');
+  assert.equal(f.daily_b.trainedToday, true);
+  assert.equal(f.daily_b.status, 'fresh');
 });
