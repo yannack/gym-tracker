@@ -291,3 +291,25 @@ test('low-row-machine defaults to 70 lb 3x12 with 15 lb stack increments and swa
   assert.equal(stepWeight(70, +1, ex, catalog.equipmentProfiles), 85);
   assert.equal(stepWeight(25, -1, ex, catalog.equipmentProfiles), 25);
 });
+
+test('partitionPhaseForDisplay keeps expanded card at exact index when first edit logs it today (no card jump)', () => {
+  let state = createInitialState();
+  let strength = buildRoutineView(catalog, state, '2026-12-22').phases.find((p) => p.id === 'strength');
+  const initialOrder = partitionPhaseForDisplay(strength).fresh.map((s) => s.slotId);
+  const initialIndex = initialOrder.indexOf('db-bench-press');
+  assert.ok(initialIndex >= 0 && initialIndex < initialOrder.length - 1);
+
+  // First + tap auto-logs today -> chest.daysAgo drops from Infinity to 0
+  state = upsertTodayLog(state, '2026-12-22', 'db-bench-press', { weightLb: 25, sets: 3, reps: 12 });
+  strength = buildRoutineView(catalog, state, '2026-12-22').phases.find((p) => p.id === 'strength');
+
+  const anchored = partitionPhaseForDisplay(strength, {
+    expandedSlotId: 'db-bench-press',
+    anchoredBucketBySlot: { 'db-bench-press': 'fresh' },
+    anchoredOrderByBucket: { fresh: initialOrder }
+  });
+
+  // Must stay at the exact same index while expanded instead of jumping to bottom of Focus Today
+  assert.equal(anchored.fresh.map((s) => s.slotId).indexOf('db-bench-press'), initialIndex);
+  assert.deepEqual(anchored.fresh.map((s) => s.slotId), initialOrder);
+});
