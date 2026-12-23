@@ -47,6 +47,16 @@ import {
   parseAndValidateBackup,
   importBackupState
 } from './backup.js';
+import {
+  loadSyncConfig,
+  saveSyncConfig,
+  isSyncConfigured,
+  markSyncPending,
+  clearSyncBackoff,
+  shouldFlushPendingSync,
+  pushSyncBackup,
+  pullSyncBackup
+} from './sync.js';
 import { WakeLockManager } from './wakelock.js';
 import { FeedbackManager } from './feedback.js';
 
@@ -65,6 +75,9 @@ const FALLBACK_DIAGRAM_URI =
 
 let defaultCatalog = null;
 let appState = loadStateFromStorage();
+let syncConfig = loadSyncConfig();
+let syncDebounceTimer = null;
+let syncInFlight = false;
 const feedback = new FeedbackManager();
 const wakeLock = new WakeLockManager((active) => {
   const pill = document.getElementById('wakelock-pill');
@@ -109,9 +122,52 @@ function showToast(msg) {
   ui.toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
 }
 
-function persistState(nextState) {
+function persistState(nextState, { markDirty = true } = {}) {
   appState = nextState;
   saveStateToStorage(appState);
+  if (markDirty && isSyncConfigured(syncConfig)) {
+    syncConfig = markSyncPending(syncConfig);
+    saveSyncConfig(syncConfig);
+    scheduleBackgroundSync();
+  }
+}
+
+function scheduleBackgroundSync(delayMs = 2500) {
+  if (syncDebounceTimer) {
+    clearTimeout(syncDebounceTimer);
+  }
+  syncDebounceTimer = setTimeout(() => {
+    syncDebounceTimer = null;
+    runSyncPush({ manual: false });
+  }, delayMs);
+}
+
+async function runSyncPush({ manual = false } = {}) {
+  if (!isSyncConfigured(syncConfig)) return;
+  if (syncInFlight) return;
+  const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+  if (!manual && !shouldFlushPendingSync(syncConfig, isOnline)) {
+    return;
+  }
+
+  syncInFlight = true;
+  if (manual) updateSyncModalFields(false);
+  try {
+    const res = await pushSyncBackup(appState, syncConfig);
+    syncConfig = res.nextConfig;
+    saveSyncConfig(syncConfig);
+    if (res.ok) {
+      persistState(res.nextState, { markDirty: false });
+      renderAll();
+      if (manual) showToast('Synced backup to server!');
+    } else if (manual) {
+      showToast(res.error || 'Sync failed');
+    }
+  } finally {
+    syncInFlight = false;
+    updateBackupModalStatus();
+    updateSyncModalFields(false);
+  }
 }
 
 function getCatalog() {
@@ -955,6 +1011,87 @@ function updateBackupModalStatus() {
   el.textContent = `${appState.logs.length} logged exercises across ${distinctDays} workout days · Last backup: ${last}`;
 }
 
+function updateSyncModalFields(populateInputs = true) {
+  if (populateInputs) {
+    const enabledEl = document.getElementById('sync-enabled');
+    const urlEl = document.getElementById('sync-url');
+    const tokenEl = document.getElementById('sync-token');
+    if (enabledEl) enabledEl.checked = Boolean(syncConfig.enabled);
+    if (urlEl) urlEl.value = syncConfig.url || '';
+    if (tokenEl) tokenEl.value = syncConfig.token || '';
+  }
+
+  const statusEl = document.getElementById('sync-status-text');
+  if (!statusEl) return;
+  statusEl.className = 'sync-status-line';
+
+  if (syncInFlight) {
+    statusEl.textContent = 'Syncing with server...';
+    statusEl.classList.add('sync-pending');
+    return;
+  }
+
+  if (!isSyncConfigured(syncConfig)) {
+    statusEl.textContent = syncConfig.enabled
+      ? 'Enter a valid https:// URL and secret token to activate.'
+      : 'Auto-sync is off.';
+    return;
+  }
+
+  const lastText = syncConfig.lastSyncedAt
+    ? new Date(syncConfig.lastSyncedAt).toLocaleString()
+    : 'Never synced yet';
+
+  if (syncConfig.lastSyncError) {
+    statusEl.textContent = `Pending retry (${syncConfig.lastSyncError}) · Last synced: ${lastText}`;
+    statusEl.classList.add('sync-error');
+  } else if (syncConfig.pendingSync) {
+    statusEl.textContent = `Changes queued to sync when connected · Last synced: ${lastText}`;
+    statusEl.classList.add('sync-pending');
+  } else {
+    statusEl.textContent = `✓ Synced · Last synced: ${lastText}`;
+    statusEl.classList.add('sync-ok');
+  }
+}
+
+function showImportPreview(res, sourceLabel = 'backup') {
+  const box = document.getElementById('import-preview-box');
+  if (!box) return;
+  if (!res.valid) {
+    box.innerHTML = `<strong style="color:var(--danger)">Invalid ${escapeHtml(sourceLabel)}:</strong> ${escapeHtml(res.errors.join(' '))}`;
+    box.classList.remove('hidden');
+    return;
+  }
+  ui.pendingImportState = res.state;
+  box.innerHTML = `
+    <p style="margin:0 0 0.55rem">Found <strong>${res.summary.logCount}</strong> logged sets across <strong>${res.summary.distinctDays}</strong> workout days (${escapeHtml(sourceLabel)}).</p>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-primary" id="btn-confirm-merge">Merge (Recommended)</button>
+      <button type="button" class="btn btn-ghost" id="btn-confirm-replace">Replace All</button>
+    </div>
+  `;
+  box.classList.remove('hidden');
+
+  document.getElementById('btn-confirm-merge')?.addEventListener('click', () => {
+    persistState(importBackupState(appState, ui.pendingImportState, 'merge'));
+    ui.pendingImportState = null;
+    box.classList.add('hidden');
+    updateBackupModalStatus();
+    renderAll();
+    showToast('Backup merged successfully!');
+  });
+
+  document.getElementById('btn-confirm-replace')?.addEventListener('click', () => {
+    if (!window.confirm('Replace all existing logs on this phone with this backup?')) return;
+    persistState(importBackupState(appState, ui.pendingImportState, 'replace'));
+    ui.pendingImportState = null;
+    box.classList.add('hidden');
+    updateBackupModalStatus();
+    renderAll();
+    showToast('State replaced from backup!');
+  });
+}
+
 function bindEvents() {
   document.addEventListener('click', (event) => {
     const tabBtn = event.target.closest('[data-tab]');
@@ -1331,8 +1468,56 @@ function bindEvents() {
 
   document.getElementById('btn-data')?.addEventListener('click', () => {
     updateBackupModalStatus();
+    updateSyncModalFields(true);
     document.getElementById('import-preview-box')?.classList.add('hidden');
     document.getElementById('data-modal')?.classList.remove('hidden');
+  });
+
+  document.getElementById('btn-sync-save')?.addEventListener('click', async () => {
+    const enabled = Boolean(document.getElementById('sync-enabled')?.checked);
+    const url = (document.getElementById('sync-url')?.value || '').trim();
+    const token = (document.getElementById('sync-token')?.value || '').trim();
+    syncConfig = {
+      ...syncConfig,
+      enabled,
+      url,
+      token,
+      nextRetryAfter: null,
+      lastSyncError: null
+    };
+    saveSyncConfig(syncConfig);
+    updateSyncModalFields(false);
+
+    if (!enabled) {
+      showToast('Auto-sync disabled');
+      return;
+    }
+    if (!isSyncConfigured(syncConfig)) {
+      showToast('Enter a valid https:// URL and secret token');
+      return;
+    }
+    await runSyncPush({ manual: true });
+  });
+
+  document.getElementById('btn-sync-pull')?.addEventListener('click', async () => {
+    const enabled = Boolean(document.getElementById('sync-enabled')?.checked);
+    const url = (document.getElementById('sync-url')?.value || '').trim();
+    const token = (document.getElementById('sync-token')?.value || '').trim();
+    const candidate = { ...syncConfig, enabled: true, url, token };
+    if (!isSyncConfigured(candidate)) {
+      showToast('Enter your Sync Endpoint URL and Secret Token first');
+      return;
+    }
+    syncConfig = { ...syncConfig, enabled, url, token };
+    saveSyncConfig(syncConfig);
+    showToast('Fetching backup from server...');
+    const res = await pullSyncBackup(candidate);
+    if (!res.ok) {
+      showToast(res.error || 'Failed to fetch remote backup');
+      return;
+    }
+    showImportPreview({ valid: true, state: res.state, summary: res.summary }, 'server backup');
+    document.getElementById('import-preview-box')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   });
 
   document.getElementById('btn-stack-save')?.addEventListener('click', () => {
@@ -1362,40 +1547,7 @@ function bindEvents() {
     if (!file) return;
     const text = await file.text();
     const res = parseAndValidateBackup(text);
-    const box = document.getElementById('import-preview-box');
-    if (!res.valid) {
-      box.innerHTML = `<strong style="color:var(--danger)">Invalid backup:</strong> ${escapeHtml(res.errors.join(' '))}`;
-      box.classList.remove('hidden');
-      return;
-    }
-    ui.pendingImportState = res.state;
-    box.innerHTML = `
-      <p style="margin:0 0 0.55rem">Found <strong>${res.summary.logCount}</strong> logged sets across <strong>${res.summary.distinctDays}</strong> workout days.</p>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-primary" id="btn-confirm-merge">Merge (Recommended)</button>
-        <button type="button" class="btn btn-ghost" id="btn-confirm-replace">Replace All</button>
-      </div>
-    `;
-    box.classList.remove('hidden');
-
-    document.getElementById('btn-confirm-merge')?.addEventListener('click', () => {
-      persistState(importBackupState(appState, ui.pendingImportState, 'merge'));
-      ui.pendingImportState = null;
-      box.classList.add('hidden');
-      updateBackupModalStatus();
-      renderAll();
-      showToast('Backup merged successfully!');
-    });
-
-    document.getElementById('btn-confirm-replace')?.addEventListener('click', () => {
-      if (!window.confirm('Replace all existing logs on this phone with the backup file?')) return;
-      persistState(importBackupState(appState, ui.pendingImportState, 'replace'));
-      ui.pendingImportState = null;
-      box.classList.add('hidden');
-      updateBackupModalStatus();
-      renderAll();
-      showToast('State replaced from backup!');
-    });
+    showImportPreview(res, 'backup file');
   });
 
   document.getElementById('btn-export-catalog')?.addEventListener('click', exportMergedCatalogJson);
@@ -1493,10 +1645,29 @@ function renderBuildFooter() {
   }
 }
 
+function bindAutoSyncLifecycle() {
+  const flushOnNetworkChange = () => {
+    if (!isSyncConfigured(syncConfig) || !syncConfig.pendingSync) return;
+    syncConfig = clearSyncBackoff(syncConfig);
+    saveSyncConfig(syncConfig);
+    runSyncPush({ manual: false });
+  };
+
+  window.addEventListener('online', flushOnNetworkChange);
+  navigator.connection?.addEventListener?.('change', flushOnNetworkChange);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      runSyncPush({ manual: false });
+    }
+  });
+}
+
 async function initApp() {
   renderBuildFooter();
   wakeLock.init();
   bindEvents();
+  bindAutoSyncLifecycle();
   registerOfflinePwa();
 
   try {
@@ -1510,6 +1681,7 @@ async function initApp() {
   }
 
   renderAll();
+  runSyncPush({ manual: false });
 }
 
 initApp();

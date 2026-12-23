@@ -25,6 +25,7 @@ const MODULE_ORDER = [
   'routine.js',
   'timer.js',
   'backup.js',
+  'sync.js',
   'wakelock.js',
   'feedback.js',
   'app.js'

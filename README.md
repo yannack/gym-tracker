@@ -14,7 +14,18 @@ A dead-simple, offline-first Android Progressive Web App (PWA) for tracking gym 
 - **Machine Weight Stack Increments:** Snaps `-` / `+` weight buttons to real dumbbell, kettlebell, or custom-calibrated cable stack plates (`⚙ Calibrate stack`).
 - **Offline Posture Diagrams & Cues:** Includes 22 custom dark-mode instructional WebP diagrams + 1-line posture cues cached offline via Service Worker (see [`docs/diagram-prompt.md`](docs/diagram-prompt.md) for the exact prompt & `cwebp` pipeline to generate matching diagrams for future exercises).
 - **Wake-Lock Stopwatch + Fumble Override:** Built-in timer for planks, side planks (`L+R`), supermans, and stretches with Screen Wake Lock, target-duration chime + haptic vibration, and `-5s / -1s / +1s / +5s` post-stop adjustments.
-- **Zero-Ceremony Workout Log & 1-Tap Save to Drive Backup:** Chronological **`Log`** tab with a 28-day consistency strip, plus 1-tap Android Share (**Save to Drive**) JSON backup & restore.
+- **Zero-Ceremony Workout Log & 1-Tap Save to Drive Backup:** Chronological **`Log`** tab with a 28-day consistency strip, 1-tap Android Share (**Save to Drive**) JSON backup & restore, plus optional **Automatic HTTPS Sync**.
+
+---
+
+## ☁️ Optional Automatic HTTPS Sync
+
+Gym Tracker works 100% offline with zero servers required. If you want automatic background backups of your workout log, custom catalog, and machine settings, open **Backup & Catalog Data → Automatic HTTPS Sync** and point it at any HTTPS endpoint:
+
+- **Self-Hosted (Homelab / Docker):** Zero-dependency Python server with Bearer auth, CORS + Chrome Private Network Access headers, atomic file writes, and Prometheus `/metrics` — see [`examples/sync-server/`](examples/sync-server/README.md).
+- **Google Drive (Zero-Hosting):** Paste [`examples/google-apps-script/Code.gs`](examples/google-apps-script/Code.gs) into a personal Google Apps Script Web App.
+
+Sync URLs and tokens are stored strictly in a separate device-local key (`gym_tracker_sync_config_v1`) and are never included in exported workout backups.
 
 ---
 

@@ -121,6 +121,30 @@
       <hr class="divider">
 
       <div class="data-section">
+        <h3 class="section-heading">Automatic HTTPS Sync (Optional)</h3>
+        <p class="modal-help">Auto-sync your workout log, catalog, and machine settings to your own HTTPS server or Google Apps Script webhook. Credentials stay on this device only.</p>
+        <label class="sync-toggle-row">
+          <input id="sync-enabled" type="checkbox">
+          <span>Enable automatic background sync</span>
+        </label>
+        <div class="sync-field-group">
+          <label class="field-label" for="sync-url">Sync Endpoint URL</label>
+          <input id="sync-url" class="text-input" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://sync.example.com/sync">
+        </div>
+        <div class="sync-field-group">
+          <label class="field-label" for="sync-token">Secret Token</label>
+          <input id="sync-token" class="text-input" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your sync bearer token">
+        </div>
+        <p id="sync-status-text" class="sync-status-line"></p>
+        <div class="btn-stack">
+          <button id="btn-sync-save" class="btn btn-primary" type="button">☁ Save &amp; Sync Now</button>
+          <button id="btn-sync-pull" class="btn btn-secondary" type="button">⬇ Restore from Server</button>
+        </div>
+      </div>
+
+      <hr class="divider">
+
+      <div class="data-section">
         <h3 class="section-heading">Exercise Catalog &amp; Stack Profiles</h3>
         <p class="modal-help">Export your active catalog (including any calibrated machine stack weights &amp; priority stars) to share with AGY or friends, or load a custom catalog JSON.</p>
         <div class="btn-stack">

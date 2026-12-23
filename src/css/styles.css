@@ -1056,6 +1056,46 @@ button, input, textarea {
   font-size: 0.82rem;
 }
 
+.sync-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 0.65rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.sync-toggle-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--cyan);
+}
+
+.sync-field-group {
+  margin-bottom: 0.6rem;
+}
+
+.sync-status-line {
+  margin: 0.25rem 0 0.7rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  word-break: break-word;
+}
+
+.sync-status-line.sync-ok {
+  color: var(--green);
+}
+
+.sync-status-line.sync-pending {
+  color: var(--amber);
+}
+
+.sync-status-line.sync-error {
+  color: var(--danger);
+}
+
 .toast {
   position: fixed;
   bottom: 1.1rem;
